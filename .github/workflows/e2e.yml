@@ -18,16 +18,33 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
-      - run: npm install --no-save @playwright/test@1
-      - run: npx playwright install --with-deps chromium
+      - run: pnpm install --frozen-lockfile
+        working-directory: website
+      - run: pnpm build
+        working-directory: website
+      - run: npm install --prefix "${{ runner.temp }}/playwright" --no-save @playwright/test@1
+      - run: '"${{ runner.temp }}/playwright/node_modules/.bin/playwright" install --with-deps chromium'
+        shell: bash
         if: runner.os == 'Linux'
-      - run: npx playwright install chromium
-        if: runner.os != 'Linux'
+      - run: '"${{ runner.temp }}/playwright/node_modules/.bin/playwright" install chromium'
+        shell: bash
+        if: runner.os == 'macOS'
+      - run: '& "${{ runner.temp }}/playwright/node_modules/.bin/playwright.cmd" install chromium'
+        if: runner.os == 'Windows'
       - run: node test/page.e2e.mjs
+        env:
+          PLAYWRIGHT_PKG: ${{ runner.temp }}/playwright/node_modules/@playwright/test/index.mjs
       - run: node test/manual-visual.e2e.mjs
+        env:
+          PLAYWRIGHT_PKG: ${{ runner.temp }}/playwright/node_modules/@playwright/test/index.mjs
       - run: node test/subagent-toggle.e2e.mjs
+        env:
+          PLAYWRIGHT_PKG: ${{ runner.temp }}/playwright/node_modules/@playwright/test/index.mjs
       - run: node test/listener.e2e.mjs
+        env:
+          PLAYWRIGHT_PKG: ${{ runner.temp }}/playwright/node_modules/@playwright/test/index.mjs
