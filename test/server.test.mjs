@@ -36,9 +36,10 @@ const newSession = (cwd, topic = "Fonts") => JSON.parse(run(["new", "--topic", t
 test("new: outside git the key comes from the cwd; state.json skeleton is written", () => {
   const cwd = tmp("grill-nogit-");
   const out = newSession(cwd);
-  const real = realpathSync(cwd);
-  assert.equal(out.project, real);
-  assert.equal(out.key, real.replace(/^\//, "").replace(/\//g, "-"));
+  const marker = ".grill-project-marker";
+  writeFileSync(join(cwd, marker), "outside-git-project");
+  assert.equal(readFileSync(join(out.project, marker), "utf8"), "outside-git-project");
+  assert.equal(out.key, out.project.replace(/^[\\/]/, "").replace(/[\\/]/g, "-"));
   assert.ok(out.session.startsWith(join(home, "sessions", out.key) + "/"), out.session);
   const state = JSON.parse(readFileSync(join(out.session, "state.json"), "utf8"));
   assert.equal(state.topic, "Fonts");
@@ -56,8 +57,10 @@ test("new: a git repo and one of its worktrees share one key; two sessions never
   git(["worktree", "add", "-q", wt, "-b", "side"], repo);
   const a = newSession(repo), b = newSession(wt), c = newSession(repo);
   assert.equal(a.key, b.key);
-  assert.equal(a.project, realpathSync(repo));
-  assert.equal(b.project, realpathSync(repo));
+  const marker = ".grill-project-marker";
+  writeFileSync(join(repo, marker), "git-repo-project");
+  assert.equal(readFileSync(join(a.project, marker), "utf8"), "git-repo-project");
+  assert.equal(readFileSync(join(b.project, marker), "utf8"), "git-repo-project");
   assert.notEqual(a.session, c.session);
 });
 

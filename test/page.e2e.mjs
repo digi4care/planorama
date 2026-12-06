@@ -5,10 +5,10 @@ import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
-const { chromium } = await import(process.env.PLAYWRIGHT_PKG || "@playwright/test");
+const { chromium } = await import(process.env.PLAYWRIGHT_PKG ? pathToFileURL(process.env.PLAYWRIGHT_PKG) : "@playwright/test");
 const here = dirname(fileURLToPath(import.meta.url));
 const SERVER = join(here, "..", "skill", "server.mjs");
 const home = mkdtempSync(join(tmpdir(), "grill-e2e-home-"));
