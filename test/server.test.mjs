@@ -27,7 +27,40 @@ function lineReader(stream) {
 async function startServe(session, extra = []) {
   const child = spawn(process.execPath, [SERVER, "serve", "--session", session, ...extra], { env, stdio: ["ignore", "pipe", "inherit"] });
   const out = lineReader(child.stdout);
-  const ready = JSON.parse(await out.nth(1));
+  let ready;
+  try {
+    const line = await new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        child.off("error", onError);
+        child.off("exit", onExit);
+      };
+      const succeed = (value) => { if (!settled) { settled = true; cleanup(); resolve(value); } };
+      const fail = (reason) => { if (!settled) { settled = true; cleanup(); reject(new Error(reason)); } };
+      const onError = (error) => fail(`child error: ${error.message}`);
+      const onExit = (code, signal) => fail(`child exited before ready (exit code ${code}, signal ${signal})`);
+      const timer = setTimeout(() => fail("readiness timed out after 30000ms"), 30_000);
+      child.once("error", onError);
+      child.once("exit", onExit);
+      out.nth(1).then(succeed);
+    });
+    ready = JSON.parse(line);
+  } catch (error) {
+    if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) {
+      const onCleanupError = () => {};
+      const exited = new Promise((resolve) => {
+        const finish = () => { clearTimeout(timer); child.off("exit", onExit); child.off("error", onCleanupError); resolve(); };
+        const onExit = () => finish();
+        const timer = setTimeout(finish, 1000);
+        child.once("exit", onExit);
+      });
+      child.on("error", onCleanupError);
+      try { child.kill(); } catch { /* already exited */ }
+      await exited;
+    }
+    throw new Error(`startServe session ${session}: ${error.message}`, { cause: error });
+  }
   const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
   return { child, ready, out, stop };
 }
@@ -39,7 +72,7 @@ test("new: outside git the key comes from the cwd; state.json skeleton is writte
   const marker = ".grill-project-marker";
   writeFileSync(join(cwd, marker), "outside-git-project");
   assert.equal(readFileSync(join(out.project, marker), "utf8"), "outside-git-project");
-  assert.equal(out.key, out.project.replace(/^[\\/]/, "").replace(/[\\/]/g, "-"));
+  assert.equal(out.key, out.project.replace(/^[\\/]+/, "").replace(/[\\/:]+/g, "-"));
   assert.ok(out.session.startsWith(join(home, "sessions", out.key) + "/"), out.session);
   const state = JSON.parse(readFileSync(join(out.session, "state.json"), "utf8"));
   assert.equal(state.topic, "Fonts");
