@@ -73,7 +73,7 @@ test("new: outside git the key comes from the cwd; state.json skeleton is writte
   writeFileSync(join(cwd, marker), "outside-git-project");
   assert.equal(readFileSync(join(out.project, marker), "utf8"), "outside-git-project");
   assert.equal(out.key, out.project.replace(/^[\\/]+/, "").replace(/[\\/:]+/g, "-"));
-  assert.ok(out.session.startsWith(join(home, "sessions", out.key) + "/"), out.session);
+  assert.equal(out.session, join(home, "sessions", out.key, out.id));
   const state = JSON.parse(readFileSync(join(out.session, "state.json"), "utf8"));
   assert.equal(state.topic, "Fonts");
   assert.deepEqual(state.questions, []);
