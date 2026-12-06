@@ -217,6 +217,13 @@ try {
     !(await page.locator(".crumb").textContent()).includes("durable"),
   );
   await page.locator('.item[data-q="q3"]').click();
+  const q3Button = page.getByRole("button", { name: /Current open question/ });
+  const q4Heading = page.getByRole("heading", { name: "Free-text question", level: 2 });
+  await q3Button.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  check("Space selects the free-text question visibly", await q4Heading.isVisible());
+  await q3Button.click();
   if (!process.argv.includes("--importance-only")) {
     check(
       "default selection = first open question in the current round",
@@ -303,9 +310,28 @@ try {
       "click collapses back to one line",
       (await page.locator("#intent.show.clamped").count()) === 1,
     );
+    const intentButton = page.getByRole("button", { name: long.intent });
+    const collapsedHeight = await intentButton.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    await intentButton.focus();
+    assert.equal(
+      await intentButton.evaluate((element) => element === document.activeElement),
+      true,
+      "intent button should be focused before Enter",
+    );
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      (height) => document.getElementById("intent").getBoundingClientRect().height > height,
+      collapsedHeight,
+    );
+    check(
+      "Enter expands the focused intent visibly",
+      (await intentButton.evaluate((element) => element.getBoundingClientRect().height)) >
+        collapsedHeight,
+    );
     writeState(fixture());
     await page.waitForFunction(() => !document.getElementById("intent").classList.contains("show"));
-
     await page.locator("#terms-toggle").click();
     check(
       "terms panel shows the term and its avoid list",
@@ -527,7 +553,7 @@ try {
     );
 
     // deps link navigation + answered card + reopen
-    await page.locator(".crumb a[data-go='q1']").click();
+    await page.locator(".crumb button[data-go='q1']").click();
     check(
       "deps link navigates to q1",
       (await page.locator(".item.selected .id").textContent()) === "Q1",
