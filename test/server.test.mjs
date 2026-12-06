@@ -16,7 +16,15 @@ const env = { ...process.env, GRILL_HOME: home };
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
 const run = (args, opts = {}) => execFileSync(process.execPath, [SERVER, ...args], { encoding: "utf8", env, ...opts }).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const post = (url, body) => fetch(url + "send", { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+const fetchWithTimeout = async (url, options = {}) => {
+  const { origin, pathname } = new URL(url);
+  try {
+    return await fetch(url, { ...options, signal: AbortSignal.timeout(30_000) });
+  } catch (error) {
+    throw new Error(`fetch ${origin}${pathname} failed (${error.name})`);
+  }
+};
+const post = (url, body) => fetchWithTimeout(url + "send", { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
 
 function lineReader(stream) {
   const lines = []; const waiters = []; let buf = "";
@@ -61,7 +69,16 @@ async function startServe(session, extra = []) {
     }
     throw new Error(`startServe session ${session}: ${error.message}`, { cause: error });
   }
-  const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
+  let stopPromise;
+  const stop = () => {
+    if (stopPromise) return stopPromise;
+    stopPromise = new Promise((res) => {
+      if (child.exitCode !== null || child.signalCode !== null) return res();
+      child.once("exit", res);
+      child.kill();
+    });
+    return stopPromise;
+  };
   return { child, ready, out, stop };
 }
 const newSession = (cwd, topic = "Fonts") => JSON.parse(run(["new", "--topic", topic], { cwd }));
@@ -73,7 +90,9 @@ test("new: outside git the key comes from the cwd; state.json skeleton is writte
   writeFileSync(join(cwd, marker), "outside-git-project");
   assert.equal(readFileSync(join(out.project, marker), "utf8"), "outside-git-project");
   assert.equal(out.key, out.project.replace(/^[\\/]+/, "").replace(/[\\/:]+/g, "-"));
-  assert.equal(out.session, join(home, "sessions", out.key, out.id));
+  const sessionMarker = ".grill-session-marker";
+  writeFileSync(join(home, "sessions", out.key, out.id, sessionMarker), "same-session-directory");
+  assert.equal(readFileSync(join(out.session, sessionMarker), "utf8"), "same-session-directory");
   const state = JSON.parse(readFileSync(join(out.session, "state.json"), "utf8"));
   assert.equal(state.topic, "Fonts");
   assert.deepEqual(state.questions, []);
@@ -105,11 +124,11 @@ test("serve: ready line + server.json, page, state, send appends the same line i
   assert.equal(s.ready.session, session);
   assert.equal(JSON.parse(readFileSync(join(session, "server.json"), "utf8")).url, s.ready.url);
 
-  const page = await fetch(s.ready.url);
+  const page = await fetchWithTimeout(s.ready.url);
   assert.equal(page.headers.get("content-type"), "text/html; charset=utf-8");
   const html = await page.text();
   assert.match(html, /<h1 id="topic">grill<\/h1>/);
-  const state = await (await fetch(s.ready.url + "state")).json();
+  const state = await (await fetchWithTimeout(s.ready.url + "state")).json();
   assert.equal(state.topic, "Fonts");
 
   const actions = [{ q: "q1", type: "answer", kind: "text", text: "B, bundle them" }];
@@ -154,7 +173,7 @@ test("serve: /send rejects a mismatched Origin, allows same-origin and no-Origin
   const s = await startServe(session); t.after(s.stop);
   const actions = [{ q: "q1", type: "defer" }];
   const withOrigin = (origin, contentType = "application/json") =>
-    fetch(s.ready.url + "send", { method: "POST", headers: { "content-type": contentType, origin }, body: JSON.stringify({ actions }) });
+    fetchWithTimeout(s.ready.url + "send", { method: "POST", headers: { "content-type": contentType, origin }, body: JSON.stringify({ actions }) });
 
   assert.equal((await post(s.ready.url, { actions })).status, 200, "no Origin header (curl, wait mode, tests) is allowed");
   assert.equal((await withOrigin(s.ready.url.slice(0, -1))).status, 200, "the page's own origin is allowed");
@@ -172,10 +191,10 @@ test("theme: POST /theme persists globally, is injected into every grill's page,
   const b = await startServe(newSession(tmp("grill-t2-")).session); t.after(b.stop);
   assert.notEqual(new URL(a.ready.url).port, new URL(b.ready.url).port, "two grills on two ports");
 
-  const themeOf = async (url) => (await (await fetch(url)).text()).match(/<html[^>]*data-theme="([^"]+)"/)[1];
+  const themeOf = async (url) => (await (await fetchWithTimeout(url)).text()).match(/<html[^>]*data-theme="([^"]+)"/)[1];
   assert.equal(await themeOf(a.ready.url), "system", "defaults to system");
   const setTheme = (url, theme, origin) =>
-    fetch(url + "theme", { method: "POST", headers: { "content-type": "application/json", ...(origin ? { origin } : {}) }, body: JSON.stringify({ theme }) });
+    fetchWithTimeout(url + "theme", { method: "POST", headers: { "content-type": "application/json", ...(origin ? { origin } : {}) }, body: JSON.stringify({ theme }) });
 
   assert.equal((await setTheme(a.ready.url, "dark")).status, 200);
   assert.equal(await themeOf(a.ready.url), "dark", "the grill that set it sees it");
@@ -228,12 +247,12 @@ test("wait: blocks for a seq newer than --after (default: current last), prints 
 test("serve: /visual serves the session's visual.html (no-store), 404 JSON when absent", async (t) => {
   const { session } = newSession(tmp("grill-v-"));
   const s = await startServe(session); t.after(s.stop);
-  const miss = await fetch(s.ready.url + "visual");
+  const miss = await fetchWithTimeout(s.ready.url + "visual");
   assert.equal(miss.status, 404);
   assert.deepEqual(await miss.json(), { error: "no visual" });
   const html = "<!doctype html><title>v</title><h1>Prototype</h1>";
   writeFileSync(join(session, "visual.html"), html);
-  const hit = await fetch(s.ready.url + "visual?v=1");
+  const hit = await fetchWithTimeout(s.ready.url + "visual?v=1");
   assert.equal(hit.status, 200);
   assert.equal(hit.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(hit.headers.get("cache-control"), "no-store");
@@ -323,10 +342,10 @@ test("serve: /visual carries a sandbox CSP so it never runs with the grill's ori
   const { session } = newSession(tmp("grill-csp-"));
   writeFileSync(join(session, "visual.html"), "<!doctype html><p>v</p>");
   const s = await startServe(session); t.after(s.stop);
-  const hit = await fetch(s.ready.url + "visual?v=1");
+  const hit = await fetchWithTimeout(s.ready.url + "visual?v=1");
   assert.equal(hit.status, 200);
   assert.equal(hit.headers.get("content-security-policy"), "sandbox allow-scripts");
-  const page = await fetch(s.ready.url);
+  const page = await fetchWithTimeout(s.ready.url);
   assert.equal(page.headers.get("content-security-policy"), null, "the page itself is not sandboxed");
 });
 
@@ -446,7 +465,7 @@ test("serve --detach: starts a background server, prints its ready line and exit
   assert.ok(pidAlive(ready.pid), "and it outlives the command that started it");
   assert.equal(JSON.parse(readFileSync(join(session, "server.json"), "utf8")).pid, ready.pid);
   assert.equal(run(["url", "--session", session]), ready.url);
-  assert.equal((await fetch(ready.url + "state")).status, 200);
+  assert.equal((await fetchWithTimeout(ready.url + "state")).status, 200);
 
   const sent = await (await post(ready.url, { actions: [{ q: "q1", type: "defer" }] })).json();
   assert.deepEqual(sent, { ok: true, seq: 1 });
@@ -513,8 +532,8 @@ test("serve --detach composes with --lan and --host: the ready line carries the 
   assert.match(ready.lanUrl || "", /^http:\/\/[\d.]+:\d+\/\?t=[0-9a-f]{32}$/, "the detached ready line carries the LAN URL");
   assert.equal(ready.lanUrl, JSON.parse(readFileSync(join(session, "server.json"), "utf8")).lanUrl);
   const lan = new URL(ready.lanUrl);
-  assert.equal((await fetch(`${lan.origin}/state${lan.search}`)).status, 200, "the LAN URL is served");
-  assert.equal((await fetch(`${lan.origin}/listener`)).status, 403, "LAN /listener without the token is refused");
+  assert.equal((await fetchWithTimeout(`${lan.origin}/state${lan.search}`)).status, 200, "the LAN URL is served");
+  assert.equal((await fetchWithTimeout(`${lan.origin}/listener`)).status, 403, "LAN /listener without the token is refused");
   assert.deepEqual(JSON.parse(detach(session, ["--lan"]).stdout.trim()), { ...ready, already: true });
   await killPid(ready.pid);
 
@@ -531,7 +550,7 @@ test("serve --detach composes with --lan and --host: the ready line carries the 
 });
 
 // ---- listener: can the page tell whether an agent is listening? ----
-const listener = async (url) => (await fetch(url + "listener")).json();
+const listener = async (url) => (await fetchWithTimeout(url + "listener")).json();
 const ago = (ms) => new Date(Date.now() - ms);
 // A fresh `new` or patch counts as a sign of life; push state.json's mtime into the past so
 // only the listener under test speaks.
@@ -613,7 +632,7 @@ test("serve: reuses the last port from server.json, falls back to ephemeral when
   const blocker = createServer(); await new Promise((r) => blocker.listen(port, "127.0.0.1", r)); t.after(() => blocker.close());
   const s3 = await startServe(session); t.after(s3.stop);
   assert.notEqual(new URL(s3.ready.url).port, String(port), "falls back when the port is taken");
-  assert.equal((await fetch(s3.ready.url + "state")).status, 200);
+  assert.equal((await fetchWithTimeout(s3.ready.url + "state")).status, 200);
   await s3.stop(); await new Promise((r) => blocker.close(r));
   const s4 = await startServe(session, ["--port", "0"]); t.after(s4.stop);
   assert.notEqual(new URL(s4.ready.url).port, String(port), "explicit --port 0 skips reuse");
@@ -1175,7 +1194,7 @@ test("patch round trip: new → patch round 1 → serve → POST /send → patch
   assert.deepEqual(JSON.parse(r1.out), { ok: true, questions: 2, open: 2, handled: 0, bytes: statSync(join(session, "state.json")).size });
 
   const s = await startServe(session); t.after(s.stop);
-  let st = await (await fetch(s.ready.url + "state")).json();
+  let st = await (await fetchWithTimeout(s.ready.url + "state")).json();
   assert.deepEqual(st.questions.map((q) => [q.id, q.status]), [["q1", "open"], ["q2", "open"]]);
   assert.equal(st.agent.status, "waiting");
 
@@ -1184,7 +1203,7 @@ test("patch round trip: new → patch round 1 → serve → POST /send → patch
   const ev = JSON.parse(await s.out.nth(2));
 
   applied(session, { agent: { status: "working" } });
-  const working = (await (await fetch(s.ready.url + "state")).json()).agent;
+  const working = (await (await fetchWithTimeout(s.ready.url + "state")).json()).agent;
   assert.equal(working.status, "working");
   assert.match(working.since, ISO);
   assert.ok(Date.parse(working.since) >= Date.parse(ev.at), `agent.since (${working.since}) stamped when work began, after the send (${ev.at})`);
@@ -1199,7 +1218,7 @@ test("patch round trip: new → patch round 1 → serve → POST /send → patch
   });
   assert.deepEqual(JSON.parse(r2.out), { ok: true, questions: 3, open: 2, handled: 1, bytes: statSync(join(session, "state.json")).size });
 
-  st = await (await fetch(s.ready.url + "state")).json();
+  st = await (await fetchWithTimeout(s.ready.url + "state")).json();
   assert.deepEqual(st.agent.handled, 1);
   assert.equal(st.agent.status, "waiting");
   assert.ok(Date.parse(st.agent.since) >= Date.parse(working.since), "agent.since restamped when waiting began");
@@ -1262,12 +1281,12 @@ test("serve --lan: ready and server.json carry a tokenized LAN URL; the LAN orig
   assert.deepEqual(JSON.parse(tokenBeforeOrigin.body), { error: "missing or invalid LAN token" });
 
 
-  assert.equal((await fetch(s.ready.url + "state")).status, 200, "localhost still serves without a token");
-  assert.equal((await fetch(lan("state"))).status, 200, "the LAN URL serves with the token");
-  assert.equal((await fetch(lanBase + "state")).status, 403, "the LAN address without a token is rejected");
-  assert.equal((await fetch(lan("state", "wrong"))).status, 403, "a wrong token is rejected");
+  assert.equal((await fetchWithTimeout(s.ready.url + "state")).status, 200, "localhost still serves without a token");
+  assert.equal((await fetchWithTimeout(lan("state"))).status, 200, "the LAN URL serves with the token");
+  assert.equal((await fetchWithTimeout(lanBase + "state")).status, 403, "the LAN address without a token is rejected");
+  assert.equal((await fetchWithTimeout(lan("state", "wrong"))).status, 403, "a wrong token is rejected");
   const actions = [{ q: "q1", type: "defer" }];
-  const sendAs = (url, origin) => fetch(url, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ actions }) });
+  const sendAs = (url, origin) => fetchWithTimeout(url, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ actions }) });
   assert.equal((await sendAs(lan("send"), lanOrigin)).status, 200, "the LAN origin is accepted with the token");
   assert.equal((await sendAs(lanBase + "send", lanOrigin)).status, 403, "a tokenless LAN send is rejected, curl included");
   // The token is the authentication in LAN mode, so a valid one skips the Origin allowlist: the
@@ -1280,16 +1299,16 @@ test("serve --lan: ready and server.json carry a tokenized LAN URL; the LAN orig
   assert.equal((await sendAs(lan("send"), "null")).status, 403, "the sandboxed visual iframe has the token in its src, so an opaque origin stays rejected");
   assert.equal((await sendAs(s.ready.url + "send", dotLocal)).status, 403, "a token-less request keeps the Origin allowlist");
   assert.equal((await sendAs(s.ready.url + "send", "https://evil.example")).status, 403, "a foreign origin is still rejected on loopback");
-  const themeAs = (url, origin) => fetch(url, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ theme: "system" }) });
+  const themeAs = (url, origin) => fetchWithTimeout(url, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ theme: "system" }) });
   assert.equal((await themeAs(lan("theme"), dotLocal)).status, 200, "the theme toggle works from a .local origin with the token");
   assert.equal((await themeAs(lan("theme"), "null")).status, 403, "and rejects the iframe's opaque origin");
   assert.equal((await themeAs(lanBase + "theme", lanOrigin)).status, 403, "a tokenless LAN theme write is rejected");
-  assert.equal((await fetch(lanBase)).status, 403, "the LAN page without a token is rejected");
-  assert.equal((await fetch(lan("", token))).status, 200, "the LAN page serves with the token");
-  assert.equal((await fetch(lanBase + "events")).status, 403, "LAN /events without a token is rejected");
-  assert.equal((await fetch(lan("events"))).status, 200, "LAN /events serves with the token");
-  assert.equal((await fetch(lanBase + "visual")).status, 403, "LAN /visual without a token is rejected");
-  assert.equal((await fetch(lan("visual"))).status, 404, "LAN /visual with the token passes the gate (404, no visual yet)");
+  assert.equal((await fetchWithTimeout(lanBase)).status, 403, "the LAN page without a token is rejected");
+  assert.equal((await fetchWithTimeout(lan("", token))).status, 200, "the LAN page serves with the token");
+  assert.equal((await fetchWithTimeout(lanBase + "events")).status, 403, "LAN /events without a token is rejected");
+  assert.equal((await fetchWithTimeout(lan("events"))).status, 200, "LAN /events serves with the token");
+  assert.equal((await fetchWithTimeout(lanBase + "visual")).status, 403, "LAN /visual without a token is rejected");
+  assert.equal((await fetchWithTimeout(lan("visual"))).status, 404, "LAN /visual with the token passes the gate (404, no visual yet)");
   await s.out.nth(4); // ready + the three accepted sends
 
   assert.deepEqual(run(["url", "--session", session, "--all"]).split("\n"), [s.ready.url, s.ready.lanUrl], "url --all prints both");
@@ -1408,7 +1427,7 @@ test("serve --open: no opener (headless) or a failing one leaves one stderr note
     assert.ok(await waitFor(() => /could not open/.test(s.stderr())), `${why}: a note on stderr`);
     assert.match(s.stderr(), new RegExp(`^grill: could not open ${s.ready.url.replace(/[.?/]/g, "\\$&")} automatically; open it by hand\n$`), `${why}: exactly one grill: line, naming the URL`);
     assert.equal(s.child.exitCode, null, `${why}: the server keeps running`);
-    assert.equal((await fetch(s.ready.url + "state")).status, 200, `${why}: and keeps serving`);
+    assert.equal((await fetchWithTimeout(s.ready.url + "state")).status, 200, `${why}: and keeps serving`);
     await post(s.ready.url, { actions: [{ q: "q1", type: "defer" }] });
     assert.equal(JSON.parse(await s.out.nth(2)).seq, 1, `${why}: stdout untouched`);
   }
