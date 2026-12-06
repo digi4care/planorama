@@ -1,0 +1,30 @@
+{
+  "name": "@digi4care/planorama",
+  "version": "0.1.0",
+  "description": "Planorama — run grilling design interviews on a local browser page. Installs the Planorama skill into your agent harnesses via the official Vercel skills installer.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "planorama": "bin/planorama.mjs"
+  },
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "packageManager": "pnpm@12.25.1",
+  "files": [
+    "bin",
+    "skill",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "pnpm -C website build && node scripts/stage-skill-build.mjs",
+    "prepack": "node scripts/stage-skill-build.mjs --verify && node scripts/check-payload.mjs"
+  },
+  "dependencies": {
+    "skills": "^1.10.1"
+  },
+  "devDependencies": {
+    "fallow": "3.53.0"
+  }
+}

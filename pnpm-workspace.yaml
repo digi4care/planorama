@@ -1,0 +1,8 @@
+# pnpm reads overrides from this file (pnpm >= 10); package.json `pnpm` config is not applied.
+# skills@1.10.1 pins tar ^7.5.22 (19 high advisories); tar 8.0.5 is the first patched release.
+# Compatibility with the tar v8 API is preserved by patches/skills@1.10.1.patch (drops the removed `noChmod` option).
+overrides:
+  skills@1.10.1>tar: 8.0.5
+
+patchedDependencies:
+  skills@1.10.1: patches/skills@1.10.1.patch

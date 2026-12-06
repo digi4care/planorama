@@ -1,0 +1,12 @@
+diff --git a/dist/_chunks/list-state.mjs b/dist/_chunks/list-state.mjs
+index 92c83ab4e22fd249bd40dfcb058520910d5123d8..428d46c0c3dfd6afef27a58adb657ec06a01159f 100644
+--- a/dist/_chunks/list-state.mjs
++++ b/dist/_chunks/list-state.mjs
+@@ -4696,7 +4696,6 @@ async function extractTar(filePath, extractDir, limits) {
+ 		},
+ 		cwd: extractDir,
+ 		preservePaths: false,
+-		noChmod: true,
+ 		file: filePath
+ 	});
+ 	if (validationError) throw validationError;

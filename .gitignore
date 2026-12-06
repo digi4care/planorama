@@ -1,1 +1,9 @@
 .DS_Store
+node_modules/
+.svelte-kit/
+# Dev build output stays ignored; the assembled prebuilt payload at
+# skill/build is a shipped artifact and must remain trackable/packable.
+website/build/
+# Transient swap dirs created by scripts/stage-skill-build.mjs.
+skill/.build-staging-*/
+skill/.build-old-*/
