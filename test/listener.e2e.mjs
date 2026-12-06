@@ -7,9 +7,9 @@ import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const { chromium } = await import(process.env.PLAYWRIGHT_PKG || "@playwright/test");
+const { chromium } = await import(process.env.PLAYWRIGHT_PKG ? pathToFileURL(process.env.PLAYWRIGHT_PKG) : "@playwright/test");
 const server = join(dirname(fileURLToPath(import.meta.url)), "..", "skill", "server.mjs");
 const scratch = mkdtempSync(join(tmpdir(), "grill-listener-"));
 const env = { ...process.env, GRILL_HOME: join(scratch, "home") };

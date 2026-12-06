@@ -7,9 +7,9 @@ import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const { chromium } = await import(process.env.PLAYWRIGHT_PKG || "@playwright/test");
+const { chromium } = await import(process.env.PLAYWRIGHT_PKG ? pathToFileURL(process.env.PLAYWRIGHT_PKG) : "@playwright/test");
 const server = join(dirname(fileURLToPath(import.meta.url)), "..", "skill", "server.mjs");
 const scratch = mkdtempSync(join(tmpdir(), "grill-toggle-"));
 const env = { ...process.env, GRILL_HOME: join(scratch, "home") };
@@ -20,9 +20,14 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
-let child, port;
+let child = null, port;
 async function stop() {
-  if (child && child.exitCode === null) await new Promise((resolve) => { child.once("exit", resolve); child.kill(); });
+  const current = child;
+  if (!current) return;
+  if (current.exitCode === null && current.signalCode === null) {
+    await new Promise((resolve) => { current.once("exit", resolve); current.kill(); });
+  }
+  if (child === current) child = null;
 }
 try {
   // Reuse the same browser and origin for two grills: the unchecked preference
