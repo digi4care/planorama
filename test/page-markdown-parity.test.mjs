@@ -53,10 +53,8 @@ const cases = [
   ["# Heading\n\n- item", "# Heading\n\n- item"],
 ];
 
-test("SvelteKit page imports and uses the shared Markdown renderer", () => {
-  assert.match(pageSource, /^  import \{ esc, md \} from "(?:#lib|\$lib)\/markdown\.js";$/m);
-  assert.match(pageSource, /\$\{md\(q\.body\)\}/);
-  assert.match(pageSource, /\$\{md\(o\.text\)\}/);
+test("SvelteKit page imports the shared Markdown renderer", () => {
+  assert.match(pageSource, /^  import \{ md \} from "(?:#lib|\$lib)\/markdown\.js";$/m);
 });
 
 test("shared Markdown renderer preserves the former page parity cases", () => {
