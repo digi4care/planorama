@@ -3,7 +3,7 @@ import { A as REROUTED_URL_HEADER, D as IN_WEBCONTAINER, E as ENDPOINT_METHODS, 
 import { A as get_status, B as init_transport, C as method_not_allowed, D as with_version_header, E as throw_devalue_error, F as fetch_cache_url, G as matches_content_type, K as negotiate, M as INVALIDATED_PARAM, N as TRAILING_SLASH_PARAM, O as default_handle_error, R as encoders, S as is_prerendering, T as serialize_uses, U as uneval$1, W as is_form_content_type, _ as is_action_json_request, a as set_hooks, at as add_data_suffix, b as get_node_type, ct as has_resolution_suffix, d as get_remote_id, dt as base64_encode, et as stringify, f as handle_remote_call, ft as stream_text, g as handle_action_request, h as handle_action_json_request, ht as assets, i as read_implementation, it as record_span, j as normalize_error, k as handle_error_and_jsonify, l as collect_remote_data, lt as strip_data_suffix, m as action_json_redirect, mt as app_dir, n as hooks, nt as find_route, ot as add_resolution_suffix, p as handle_remote_form_post, pt as text_encoder, r as manifest, rt as otel, st as has_data_suffix, tt as uneval, u as get_remote_action, ut as strip_resolution_suffix, v as is_action_request, w as redirect_response, x as has_prerendered_path, y as uneval_action_response, z as has_custom_transporters } from "./internal.js";
 import { H as set_headers_cookie, J as Redirect, S as prerender_template_nonce, V as set_headers_after_response, W as capture_error, Y as SvelteKitError, _ as load_response_header_not_serialized, b as prerender_endpoint_not_prerenderable, c as cookies_set_after_response, f as header_already_set, g as load_promise_not_serializable, l as csp_report_only_missing_report, o as client_address_unsupported, p as load_fetch_cors, s as cookies_serialize_before_route, u as endpoint_invalid_response, v as prerender_actions, x as prerender_nonce, y as prerender_endpoint_methods } from "./server-errors.js";
 import { i as set_env, n as explicit_public_env, r as rendered_env } from "./config.js";
-import { o as escape_html$1, r as render, t as derived } from "./server2.js";
+import { o as render, p as escape_html$1, r as derived } from "./server2.js";
 // .svelte-kit/generated/build/shared/error-template.js
 var error_template_default = ({ status, message }) => "<!doctype html>\n<html lang=\"en\">\n	<head>\n		<meta charset=\"utf-8\" />\n		<title>" + message + "</title>\n\n		<style>\n			body {\n				--bg: white;\n				--fg: #222;\n				--divider: #ccc;\n				background: var(--bg);\n				color: var(--fg);\n				font-family:\n					system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu,\n					Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;\n				display: flex;\n				align-items: center;\n				justify-content: center;\n				height: 100vh;\n				margin: 0;\n			}\n\n			.error {\n				display: flex;\n				align-items: center;\n				max-width: 32rem;\n				margin: 0 1rem;\n			}\n\n			.status {\n				font-weight: 200;\n				font-size: 3rem;\n				line-height: 1;\n				position: relative;\n				top: -0.05rem;\n			}\n\n			.message {\n				border-left: 1px solid var(--divider);\n				padding: 0 0 0 1rem;\n				margin: 0 0 0 1rem;\n				min-height: 2.5rem;\n				display: flex;\n				align-items: center;\n			}\n\n			.message h1 {\n				font-weight: 400;\n				font-size: 1em;\n				margin: 0;\n			}\n\n			@media (prefers-color-scheme: dark) {\n				body {\n					--bg: #222;\n					--fg: #ddd;\n					--divider: #666;\n				}\n			}\n		</style>\n	</head>\n	<body>\n		<div class=\"error\">\n			<span class=\"status\">" + status + "</span>\n			<div class=\"message\">\n				<h1>" + message + "</h1>\n			</div>\n		</div>\n	</body>\n</html>\n";
 // .svelte-kit/generated/build/server.js
@@ -249,7 +249,7 @@ function server_data_serializer(event, state) {
 	let promise_id = 1;
 	let max_nodes = -1;
 	const iterator = create_async_iterator();
-	const global = "__sveltekit_1ddap09";
+	const global = "__sveltekit_1iubdcu";
 	/** @param {number} index */
 	function get_replacer(index) {
 		/** @param {any} thing */
@@ -1533,7 +1533,7 @@ async function render_response({ branch, fetched, page_config, status, error = n
 			"crossorigin"
 		]);
 	}
-	const global = "__sveltekit_1ddap09";
+	const global = "__sveltekit_1iubdcu";
 	const { data, chunks } = data_serializer.get_data(csp);
 	if (page_config.ssr && page_config.csr) body += `\n\t\t\t${fetched.map((item) => serialize_data(item, resolve_opts.filterSerializedResponseHeaders, is_prerendering(state))).join("\n			")}`;
 	if (page_config.csr && client) {
@@ -1557,7 +1557,7 @@ async function render_response({ branch, fetched, page_config, status, error = n
 			}
 		}
 		const blocks = [];
-		const properties = [`base: ${base_expression}`, `version: ${s("1796555018584")}`];
+		const properties = [`base: ${base_expression}`, `version: ${s("1796591073931")}`];
 		if (assets) properties.push(`assets: ${s(assets)}`);
 		if (client.uses_env_dynamic_public) properties.push(`env: ${load_env_eagerly ? "null" : uneval(rendered_env)}`);
 		if (chunks) {
