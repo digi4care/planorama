@@ -1,0 +1,91 @@
+<!-- Topic: Hoe verifieer ik de rebuild via de volledige GitHub Actions-matrix zonder mijn bestaande wijzigingen te overschrijven? Questions: q1 separate worktree; q2 temporary PR runs all workflows; q3 include only intended rebuild changes. Assumed regions: none. v1: end-to-end isolated verification flow for Q1–Q3. -->
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geïsoleerde rebuild-verificatie</title>
+<style>
+:root { color-scheme: light dark; --fg:#20242b; --muted:#667085; --border:#d9dee7; --surface:#fff; --soft:#f4f6fa; --accent:#4b61d1; --success:#18805b; }
+@media (prefers-color-scheme: dark) { :root { --fg:#edf0f7; --muted:#a3adbd; --border:#394355; --surface:#171c26; --soft:#202735; --accent:#9daaff; --success:#67d2a7; } }
+* { box-sizing:border-box; }
+body { margin:0; padding:24px; background:var(--surface); color:var(--fg); font:15px/1.45 system-ui,sans-serif; }
+main { max-width:1000px; margin:auto; }
+h1 { margin:0 0 6px; font-size:clamp(22px,3vw,30px); letter-spacing:-.03em; }
+.lede { margin:0 0 18px; color:var(--muted); }
+.frame { border:1px solid var(--border); border-radius:16px; background:var(--soft); overflow:hidden; }
+svg { display:block; width:100%; height:auto; }
+text { font-family:system-ui,sans-serif; fill:var(--fg); }
+.card { fill:var(--surface); stroke:var(--border); stroke-width:1.5; }
+.card-selected { stroke:var(--accent); stroke-width:2; }
+.card-result { stroke:var(--success); stroke-width:1.5; }
+.label { font-size:13px; font-weight:700; }
+.sub { font-size:11px; fill:var(--muted); }
+.qtag { font-size:10px; font-weight:700; fill:var(--accent); }
+.edge { fill:none; stroke:var(--muted); stroke-width:1.6; marker-end:url(#arrow); }
+.legend { display:flex; flex-wrap:wrap; gap:14px; padding:12px 16px; border-top:1px solid var(--border); color:var(--muted); font-size:12px; }
+.key { display:inline-flex; align-items:center; gap:7px; }
+.swatch { width:10px; height:10px; border-radius:3px; background:var(--accent); }
+.swatch.green { background:var(--success); }
+</style>
+</head>
+<body>
+<main>
+<h1>Rebuild verifiëren zonder je werkboom te wijzigen</h1>
+<p class="lede">Q1–Q3: aparte worktree → alleen bedoelde wijziging → tijdelijke PR → alle geconfigureerde checks.</p>
+<div class="frame">
+<svg viewBox="0 0 960 590" role="img" aria-labelledby="title desc">
+<title id="title">Geïsoleerde rebuild-verificatie via GitHub Actions</title>
+<desc id="desc">De huidige werkboom blijft intact. Een aparte worktree met alleen de bedoelde wijziging gaat via een tijdelijke PR naar de CI-, E2E- en static-checks.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--muted)"/></marker></defs>
+<!-- preserved workspace -->
+<rect class="card" x="35" y="42" width="260" height="84" rx="12"/>
+<text class="qtag" x="55" y="65">BEHOUDEN · Q1</text>
+<text class="label" x="55" y="88">Huidige werkboom</text>
+<text class="sub" x="55" y="108">Bestaande wijzigingen blijven staan</text>
+<!-- isolated candidate -->
+<rect class="card card-selected" x="360" y="42" width="260" height="84" rx="12"/>
+<text class="qtag" x="380" y="65">APARTE WORKTREE · Q1</text>
+<text class="label" x="380" y="88">Tijdelijke branch</text>
+<text class="sub" x="380" y="108">Start van de gekozen basisref</text>
+<path class="edge" d="M295 84 H350"/>
+<!-- selection boundary -->
+<rect class="card card-selected" x="360" y="169" width="260" height="86" rx="12"/>
+<text class="qtag" x="380" y="193">ALLEEN BEDOELDE WIJZIGING · Q3</text>
+<text class="label" x="380" y="216">Rebuild-wijziging committen</text>
+<text class="sub" x="380" y="237">Geen andere lokale changes meenemen</text>
+<path class="edge" d="M490 126 V159"/>
+<!-- PR -->
+<rect class="card card-selected" x="360" y="299" width="260" height="70" rx="12"/>
+<text class="qtag" x="380" y="322">VOLLEDIGE CONTROLE · Q2</text>
+<text class="label" x="380" y="345">Push branch · open tijdelijke PR</text>
+<path class="edge" d="M490 255 V289"/>
+<!-- actions fanout -->
+<path class="edge" d="M620 334 H682 V182 H700"/>
+<path class="edge" d="M682 334 V314 H700"/>
+<path class="edge" d="M682 334 V446 H700"/>
+<rect class="card card-result" x="710" y="142" width="220" height="82" rx="12"/>
+<text class="label" x="730" y="168">CI · unit matrix</text>
+<text class="sub" x="730" y="190">Ubuntu / macOS / Windows</text>
+<text class="sub" x="730" y="207">Node 22 en 24 · 6 combinaties</text>
+<rect class="card card-result" x="710" y="274" width="220" height="82" rx="12"/>
+<text class="label" x="730" y="300">E2E matrix</text>
+<text class="sub" x="730" y="322">Ubuntu / macOS / Windows</text>
+<text class="sub" x="730" y="339">Node 22 · 3 combinaties</text>
+<rect class="card card-result" x="710" y="406" width="220" height="82" rx="12"/>
+<text class="label" x="730" y="432">Static checks</text>
+<text class="sub" x="730" y="454">Eén Ubuntu-run bij PR</text>
+<text class="sub" x="730" y="471">Niet beschikbaar via dispatch</text>
+<!-- completion -->
+<path class="edge" d="M820 224 V514 H620"/>
+<path class="edge" d="M820 356 V514"/>
+<path class="edge" d="M820 488 V514"/>
+<rect class="card card-selected" x="360" y="520" width="260" height="54" rx="12"/>
+<text class="label" x="380" y="543">Controleer alle checks op groen</text>
+<text class="sub" x="380" y="562">Daarna: tijdelijke worktree/branch opruimen</text>
+</svg>
+<div class="legend"><span class="key"><i class="swatch"></i>Gekozen stap</span><span class="key"><i class="swatch green"></i>Workflow uit deze repo-configuratie</span></div>
+</div>
+</main>
+</body>
+</html>

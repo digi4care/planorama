@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest an idea or improvement for Planorama
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please fill in every required field
+        below so we can understand the problem and the change you have in mind.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: |
+        The situation you run into today and why it is a problem — before any
+        proposed solution. Concrete examples from a real grill help most.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What you would like Planorama to do instead.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches you thought about, and why they fall short.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which area does this concern?
+      options:
+        - Grill page (browser UI)
+        - Server / CLI (server.mjs)
+        - Installer (bin, scripts)
+        - Agent skill prompt (SKILL.md)
+        - Documentation
+        - Something else
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and did not find a duplicate.
+          required: true
