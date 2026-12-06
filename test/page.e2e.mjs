@@ -693,9 +693,26 @@ try {
         (await page.locator("#subagent-info").getAttribute("aria-label")) ===
           "Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.",
     );
-    await page.locator("#subagent-info").focus();
+    const subagentInfo = page.getByRole("button", {
+      name: "Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.",
+      exact: true,
+    });
+    check("the info bubble has its accessible button name", (await subagentInfo.count()) === 1);
+    await page.locator("#use-subagent").focus();
+    await page.keyboard.press("Tab");
+    check(
+      "keyboard focus reveals the info bubble tooltip",
+      await subagentInfo.evaluate((element) => {
+        const tooltip = getComputedStyle(element, "::after");
+        return (
+          element === document.activeElement &&
+          tooltip.display === "block" &&
+          tooltip.content === `"${element.getAttribute("data-tip")}"`
+        );
+      }),
+    );
     await capture("subagent-default-tooltip.png");
-    await page.locator("#subagent-info").blur();
+    await subagentInfo.blur();
 
     // Discussion scroll, first on a panel that cannot scroll at all: nothing there is "at the
     // bottom", so long content arriving is read from its first line. The pros and cons table is
