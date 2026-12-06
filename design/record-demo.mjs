@@ -1,7 +1,7 @@
 // Records docs/demo.gif: the loop the README describes — answer a question, ask one in the
 // discussion, send, watch the agent reply and open the next round, then Explore deeper,
 // Visualize, and a note of feedback that redraws the prototype — driven against a real server
-// and a real page.html, so the GIF cannot drift from the product without this script noticing.
+// and the real page, so the GIF cannot drift from the product without this script noticing.
 //
 //   PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs \
 //     node design/record-demo.mjs [out.gif]
@@ -18,8 +18,12 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..");
 const out = resolve(process.argv[2] || join(repo, "docs", "demo.gif"));
-try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); }
-catch { console.error("ffmpeg is not on PATH; this script needs it to assemble the GIF."); process.exit(1); }
+try {
+  execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+} catch {
+  console.error("ffmpeg is not on PATH; this script needs it to assemble the GIF.");
+  process.exit(1);
+}
 const { chromium } = await import(process.env.PLAYWRIGHT_PKG || "@playwright/test");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,97 +32,222 @@ const now = new Date().toISOString();
 const at = (minAgo) => new Date(Date.now() - minAgo * 60000).toISOString();
 
 const round1 = [
-  { id: "q1", round: 1, deps: [], title: "Source of truth", durable: true, updated: false, status: "answered",
+  {
+    id: "q1",
+    round: 1,
+    deps: [],
+    title: "Source of truth",
+    durable: true,
+    updated: false,
+    status: "answered",
     body: "Once the same note can be edited on a phone and a laptop at the same time, where does its authoritative version live?",
     options: [
-      { k: "A", text: "Server authoritative. Each client keeps a cache and a queue of pending edits; the server decides what the note is." },
-      { k: "B", text: "Local-first with CRDTs. Every device converges on its own and the server is a relay." },
-      { k: "C", text: "Last writer wins, no queue. Simplest, and it loses anything written offline." },
+      {
+        k: "A",
+        text: "Server authoritative. Each client keeps a cache and a queue of pending edits; the server decides what the note is.",
+      },
+      {
+        k: "B",
+        text: "Local-first with CRDTs. Every device converges on its own and the server is a relay.",
+      },
+      {
+        k: "C",
+        text: "Last writer wins, no queue. Simplest, and it loses anything written offline.",
+      },
     ],
-    rec: { option: "A", why: "There is already one Postgres row per note and nobody on the team has shipped a CRDT. A pending-edit queue is a week of work; a CRDT layer is a quarter." },
-    answer: { kind: "accept", option: "A" }, thread: [] },
-  { id: "q2", round: 1, deps: [], title: "What lives offline", durable: false, updated: false, status: "answered",
+    rec: {
+      option: "A",
+      why: "There is already one Postgres row per note and nobody on the team has shipped a CRDT. A pending-edit queue is a week of work; a CRDT layer is a quarter.",
+    },
+    answer: { kind: "accept", option: "A" },
+    thread: [],
+  },
+  {
+    id: "q2",
+    round: 1,
+    deps: [],
+    title: "What lives offline",
+    durable: false,
+    updated: false,
+    status: "answered",
     body: "Does the phone hold every note, or only the ones recently opened?",
     options: [
       { k: "A", text: "Everything. Simple rules, and the whole library is searchable on a plane." },
-      { k: "B", text: "The last 200 notes, plus anything pinned. Bounded storage, a rule to explain." },
+      {
+        k: "B",
+        text: "The last 200 notes, plus anything pinned. Bounded storage, a rule to explain.",
+      },
     ],
-    rec: { option: "B", why: "Bounded beats simple once someone has 8,000 notes with images in them." },
-    answer: { kind: "text", text: "B, but pinned notes and everything from the last 30 days" }, thread: [] },
+    rec: {
+      option: "B",
+      why: "Bounded beats simple once someone has 8,000 notes with images in them.",
+    },
+    answer: { kind: "text", text: "B, but pinned notes and everything from the last 30 days" },
+    thread: [],
+  },
 ];
 
 const round2 = [
-  { id: "q3", round: 2, deps: ["q1"], title: "Conflict resolution", durable: true, updated: false, status: "open",
+  {
+    id: "q3",
+    round: 2,
+    deps: ["q1"],
+    title: "Conflict resolution",
+    durable: true,
+    updated: false,
+    status: "open",
     body: "Two devices edit the same note while both are offline. Both come back. What does the person who wrote them see?",
     options: [
-      { k: "A", text: "Server wins silently. The later upload is dropped and that device is handed the server's copy." },
-      { k: "B", text: "Keep both. The losing version is saved beside the note as a conflict copy, titled with the device and the time." },
-      { k: "C", text: "Merge line by line, like git, and ask only when the same line changed on both sides." },
+      {
+        k: "A",
+        text: "Server wins silently. The later upload is dropped and that device is handed the server's copy.",
+      },
+      {
+        k: "B",
+        text: "Keep both. The losing version is saved beside the note as a conflict copy, titled with the device and the time.",
+      },
+      {
+        k: "C",
+        text: "Merge line by line, like git, and ask only when the same line changed on both sides.",
+      },
     ],
-    rec: { option: "B", why: "Silently losing what someone wrote is the one failure they never forgive, and a conflict copy costs one row and one badge. Line merging demos well and is wrong for prose: two devices rewriting the same paragraph produce a paragraph nobody wrote." },
-    thread: [] },
-  { id: "q4", round: 2, deps: ["q1"], title: "When sync runs", durable: false, updated: false, status: "open",
+    rec: {
+      option: "B",
+      why: "Silently losing what someone wrote is the one failure they never forgive, and a conflict copy costs one row and one badge. Line merging demos well and is wrong for prose: two devices rewriting the same paragraph produce a paragraph nobody wrote.",
+    },
+    thread: [],
+  },
+  {
+    id: "q4",
+    round: 2,
+    deps: ["q1"],
+    title: "When sync runs",
+    durable: false,
+    updated: false,
+    status: "open",
     body: "What wakes the sync: an edit, a timer, or the network coming back?",
     options: [
       { k: "A", text: "On every edit, debounced two seconds, and on reconnect." },
       { k: "B", text: "Every thirty seconds while the app is open, and on reconnect." },
       { k: "C", text: "Only when the person pulls to sync." },
     ],
-    rec: { option: "A", why: "The queue makes edit-driven sync cheap, and a debounce keeps a long typing run to one request. A timer adds latency for nothing." },
-    thread: [] },
-  { id: "q5", round: 2, deps: ["q2"], title: "Deleted notes", durable: false, updated: false, status: "deferred",
+    rec: {
+      option: "A",
+      why: "The queue makes edit-driven sync cheap, and a debounce keeps a long typing run to one request. A timer adds latency for nothing.",
+    },
+    thread: [],
+  },
+  {
+    id: "q5",
+    round: 2,
+    deps: ["q2"],
+    title: "Deleted notes",
+    durable: false,
+    updated: false,
+    status: "deferred",
     body: "A note deleted offline on one device, edited offline on another. Tombstone, or resurrect?",
-    options: [{ k: "A", text: "Tombstone wins; the edit lands in the trash with the note." }, { k: "B", text: "An edit resurrects the note." }],
+    options: [
+      { k: "A", text: "Tombstone wins; the edit lands in the trash with the note." },
+      { k: "B", text: "An edit resurrects the note." },
+    ],
     rec: { option: "A", why: "Deleting is the deliberate act; editing can be a stray keystroke." },
-    thread: [] },
+    thread: [],
+  },
 ];
 
 const base = (extra = {}) => ({
   topic: "Offline sync for the notes app",
   doc: "docs/offline-sync-design.md",
   terms: [
-    { term: "Pending edit", def: "A change written on a device that the server has not acknowledged yet.", avoid: ["dirty", "unsaved"] },
-    { term: "Conflict copy", def: "The losing version of a note, kept beside it rather than dropped.", avoid: ["fork", "duplicate"] },
+    {
+      term: "Pending edit",
+      def: "A change written on a device that the server has not acknowledged yet.",
+      avoid: ["dirty", "unsaved"],
+    },
+    {
+      term: "Conflict copy",
+      def: "The losing version of a note, kept beside it rather than dropped.",
+      avoid: ["fork", "duplicate"],
+    },
   ],
   agent: { status: "waiting", since: at(2), handled: 0 },
   ...extra,
 });
 
 const QUESTION = "Does the debounce survive the tab being backgrounded?";
-const REPLY = "Not on mobile Safari: the timer is frozen the moment you switch apps, so a debounced edit can sit unsent for hours. The reconnect flush still covers it, so the worst case is a late sync rather than a lost note. Q6 makes that explicit.";
+const REPLY =
+  "Not on mobile Safari: the timer is frozen the moment you switch apps, so a debounced edit can sit unsent for hours. The reconnect flush still covers it, so the worst case is a late sync rather than a lost note. Q6 makes that explicit.";
 
 const round3 = [
-  { id: "q6", round: 3, deps: ["q4"], title: "Backgrounded tabs", durable: false, updated: false, status: "open",
+  {
+    id: "q6",
+    round: 3,
+    deps: ["q4"],
+    title: "Backgrounded tabs",
+    durable: false,
+    updated: false,
+    status: "open",
     body: "A phone browser freezes timers the moment the app is backgrounded. What flushes the queue then?",
     options: [
       { k: "A", text: "Flush on visibilitychange and on pagehide, and again on reconnect." },
-      { k: "B", text: "A service worker with Background Sync where it exists, the events above where it does not." },
+      {
+        k: "B",
+        text: "A service worker with Background Sync where it exists, the events above where it does not.",
+      },
       { k: "C", text: "Nothing. The next time the app is opened, the queue drains." },
     ],
-    rec: { option: "A", why: "Two events, no new moving parts, and it covers the case you just asked about. Background Sync is Chromium-only, so it can never be the whole answer." },
-    thread: [] },
-  { id: "q7", round: 3, deps: ["q3"], title: "Clearing conflict copies", durable: false, updated: false, status: "open",
+    rec: {
+      option: "A",
+      why: "Two events, no new moving parts, and it covers the case you just asked about. Background Sync is Chromium-only, so it can never be the whole answer.",
+    },
+    thread: [],
+  },
+  {
+    id: "q7",
+    round: 3,
+    deps: ["q3"],
+    title: "Clearing conflict copies",
+    durable: false,
+    updated: false,
+    status: "open",
     body: "Conflict copies pile up. Who removes them, and when?",
     options: [
       { k: "A", text: "The person does, from a banner on the note: keep this one, or keep both." },
       { k: "B", text: "Automatically after thirty days in the trash." },
     ],
-    rec: { option: "A", why: "A conflict copy exists because the machine was not sure; deleting it on a timer puts the machine back in charge of the thing it got wrong." },
-    thread: [] },
+    rec: {
+      option: "A",
+      why: "A conflict copy exists because the machine was not sure; deleting it on a timer puts the machine back in charge of the thing it got wrong.",
+    },
+    thread: [],
+  },
 ];
 
 // The pros and cons one click on Explore deeper puts in the discussion panel.
 const EXPLORE = [
-  { option: "A", pros: ["Works in every browser today", "No new moving parts"], cons: ["iOS can cut pagehide short"] },
-  { option: "B", pros: ["Retries after the app is closed"], cons: ["Chromium only", "A second path to keep honest"] },
-  { option: "C", pros: ["Nothing to build"], cons: ["A note can sit unsent for days", "Silent to the person who wrote it"] },
+  {
+    option: "A",
+    pros: ["Works in every browser today", "No new moving parts"],
+    cons: ["iOS can cut pagehide short"],
+  },
+  {
+    option: "B",
+    pros: ["Retries after the app is closed"],
+    cons: ["Chromium only", "A second path to keep honest"],
+  },
+  {
+    option: "C",
+    pros: ["Nothing to build"],
+    cons: ["A note can sit unsent for days", "Silent to the person who wrote it"],
+  },
 ];
 
 // What the draw subagent hands back for Visualize: the decisions so far as one screen, with
 // the parts that are still open drawn from the recommendations and marked assumed. v2 is the
 // same screen after the feedback in the demo: the conflict copy becomes a row of its own.
 const FEEDBACK = "Show the conflict copy in the list too, under its note.";
-const REDRAW = "Added as an indented row under the note it belongs to, with the device and time. It disappears the moment you keep one of the two.";
+const REDRAW =
+  "Added as an indented row under the note it belongs to, with the device and time. It disappears the moment you keep one of the two.";
 const prototype = (copyInList) => `<!doctype html>
 <meta charset="utf-8"><title>Notes · offline sync</title>
 <style>
@@ -187,19 +316,29 @@ const home = mkdtempSync(join(tmpdir(), "grill-demo-home-"));
 const proj = mkdtempSync(join(tmpdir(), "grill-demo-proj-"));
 const env = { ...process.env, GRILL_HOME: home };
 const SERVER = join(repo, "server.mjs");
-const { session } = JSON.parse(execFileSync(process.execPath, [SERVER, "new", "--topic", "demo", "--doc", "docs/demo.md"],
-  { encoding: "utf8", env, cwd: proj }));
+const { session } = JSON.parse(
+  execFileSync(process.execPath, [SERVER, "new", "--topic", "demo", "--doc", "docs/demo.md"], {
+    encoding: "utf8",
+    env,
+    cwd: proj,
+  }),
+);
 const stateFile = join(session, "state.json");
 const created = JSON.parse(readFileSync(stateFile, "utf8")).created;
-const write = (s) => writeFileSync(stateFile, JSON.stringify({ ...s, project: "~/Projects/notes", created }, null, 2));
+const write = (s) =>
+  writeFileSync(stateFile, JSON.stringify({ ...s, project: "~/Projects/notes", created }, null, 2));
 
 write(base({ questions: [...round1, ...round2] }));
 
-const child = spawn(process.execPath, [SERVER, "serve", "--session", session], { env, stdio: ["ignore", "pipe", "inherit"] });
+const child = spawn(process.execPath, [SERVER, "serve", "--session", session], {
+  env,
+  stdio: ["ignore", "pipe", "inherit"],
+});
 const url = await new Promise((res) => {
   let buf = "";
   const onData = (d) => {
-    buf += d; const i = buf.indexOf("\n");
+    buf += d;
+    const i = buf.indexOf("\n");
     if (i < 0) return;
     child.stdout.off("data", onData);
     res(JSON.parse(buf.slice(0, i)).url);
@@ -214,10 +353,19 @@ await page.addInitScript(() => {
   const draw = () => {
     const c = document.createElement("div");
     // fixed, so the body grid never sees it as a cell
-    c.style.cssText = "position:fixed;left:-60px;top:-60px;width:24px;height:24px;z-index:9999;pointer-events:none;transition:transform .08s ease-out";
-    c.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M5.5 2.2l13.2 8.2-6.1 1.2-3 6.6z" fill="#161513" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    c.style.cssText =
+      "position:fixed;left:-60px;top:-60px;width:24px;height:24px;z-index:9999;pointer-events:none;transition:transform .08s ease-out";
+    c.innerHTML =
+      '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M5.5 2.2l13.2 8.2-6.1 1.2-3 6.6z" fill="#161513" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
     document.body.appendChild(c);
-    addEventListener("mousemove", (e) => { c.style.left = e.clientX + "px"; c.style.top = e.clientY + "px"; }, true);
+    addEventListener(
+      "mousemove",
+      (e) => {
+        c.style.left = e.clientX + "px";
+        c.style.top = e.clientY + "px";
+      },
+      true,
+    );
     addEventListener("mousedown", () => (c.style.transform = "scale(.72)"), true);
     addEventListener("mouseup", () => (c.style.transform = ""), true);
   };
@@ -230,11 +378,15 @@ await page.mouse.move(640, 700);
 // ---- capture ----
 const frames = mkdtempSync(join(tmpdir(), "grill-demo-frames-"));
 const FPS = 10;
-let n = 0, rolling = true;
+let n = 0,
+  rolling = true;
 const roll = (async () => {
   while (rolling) {
     const t = Date.now();
-    await page.screenshot({ path: join(frames, `f${String(n++).padStart(4, "0")}.png`), animations: "allow" });
+    await page.screenshot({
+      path: join(frames, `f${String(n++).padStart(4, "0")}.png`),
+      animations: "allow",
+    });
     await sleep(Math.max(0, 1000 / FPS - (Date.now() - t)));
   }
 })();
@@ -245,7 +397,13 @@ async function point(locator, dy = 0) {
   await page.mouse.move(b.x + Math.min(b.width / 2, 260), b.y + b.height / 2 + dy, { steps: 14 });
   await sleep(240);
 }
-async function click(locator, dy = 0) { await point(locator, dy); await page.mouse.down(); await sleep(90); await page.mouse.up(); await sleep(260); }
+async function click(locator, dy = 0) {
+  await point(locator, dy);
+  await page.mouse.down();
+  await sleep(90);
+  await page.mouse.up();
+  await sleep(260);
+}
 
 // The page counts sends; the agent acknowledges one by raising handled to its number.
 let seq = 0;
@@ -253,81 +411,116 @@ const waiting = () => ({ status: "waiting", since: new Date().toISOString(), han
 
 try {
   try {
-    await sleep(1000);                                                   // the page as the agent leaves it
+    await sleep(1000); // the page as the agent leaves it
 
-    await click(page.locator(".opt.rec"));                               // accept the recommendation
+    await click(page.locator(".opt.rec")); // accept the recommendation
     await sleep(900);
 
-    await click(page.locator(".item", { hasText: "Q4" }));               // move to the next question
+    await click(page.locator(".item", { hasText: "Q4" })); // move to the next question
     await sleep(700);
 
-    await click(page.locator("#thread-in"));                             // ask about it in its own thread
+    await click(page.locator("#thread-in")); // ask about it in its own thread
     await page.locator("#thread-in").pressSequentially(QUESTION, { delay: 38 });
     await sleep(500);
     await click(page.locator("#stage-thread"));
     await sleep(800);
 
-    await click(page.locator("#send"));                                  // one send ships both
+    await click(page.locator("#send")); // one send ships both
     seq = 1;
     await sleep(700);
 
-    write(base({ questions: [...round1, ...round2], agent: { status: "working", since: new Date().toISOString(), handled: 0 } }));
-    await sleep(2400);                                                   // the agent reads and answers
+    write(
+      base({
+        questions: [...round1, ...round2],
+        agent: { status: "working", since: new Date().toISOString(), handled: 0 },
+      }),
+    );
+    await sleep(2400); // the agent reads and answers
 
     const answered = JSON.parse(JSON.stringify(round2));
-    answered[0].status = "answered"; answered[0].answer = { kind: "accept", option: "B" };
-    answered[1].thread = [{ who: "user", text: QUESTION, at: now }, { who: "agent", text: REPLY, at: now }];
+    answered[0].status = "answered";
+    answered[0].answer = { kind: "accept", option: "B" };
+    answered[1].thread = [
+      { who: "user", text: QUESTION, at: now },
+      { who: "agent", text: REPLY, at: now },
+    ];
     const state = base({
       questions: [...round1, ...answered, ...round3],
       agent: waiting(),
       note: "Q6 comes straight out of your question on Q4.",
     });
     write(state);
-    await sleep(2200);                                                   // the reply and the new round land
+    await sleep(2200); // the reply and the new round land
 
-    await click(page.locator(".item", { hasText: "Q6" }));               // on to the round it opened
+    await click(page.locator(".item", { hasText: "Q6" })); // on to the round it opened
     await sleep(1100);
 
-    await click(page.locator("#explore"));                               // one click, its own turn
+    await click(page.locator("#explore")); // one click, its own turn
     seq = 2;
     await sleep(1400);
-    state.questions.find((q) => q.id === "q6").explore = { at: new Date().toISOString(), rows: EXPLORE };
+    state.questions.find((q) => q.id === "q6").explore = {
+      at: new Date().toISOString(),
+      rows: EXPLORE,
+    };
     state.agent = waiting();
     write(state);
-    await sleep(2400);                                                   // pros and cons fill the panel
+    await sleep(2400); // pros and cons fill the panel
 
-    await click(page.locator("#visualize"));                             // one picture of the design so far
+    await click(page.locator("#visualize")); // one picture of the design so far
     seq = 3;
     await sleep(900);
-    state.visual = { kind: "prototype", version: 0, thread: [], stale: false, drawing: { since: new Date().toISOString(), seq } };
+    state.visual = {
+      kind: "prototype",
+      version: 0,
+      thread: [],
+      stale: false,
+      drawing: { since: new Date().toISOString(), seq },
+    };
     state.agent = waiting();
     write(state);
-    await sleep(2200);                                                   // acknowledged; a subagent draws it in the background
+    await sleep(2200); // acknowledged; a subagent draws it in the background
 
     writeFileSync(join(session, "visual.html"), prototype(false));
-    state.visual = { kind: "prototype", version: 1, at: new Date().toISOString(), note: "v1: conflict copy kept beside the note, queued edits marked in the list", thread: [], stale: false };
+    state.visual = {
+      kind: "prototype",
+      version: 1,
+      at: new Date().toISOString(),
+      note: "v1: conflict copy kept beside the note, queued edits marked in the list",
+      thread: [],
+      stale: false,
+    };
     write(state);
-    await sleep(2400);                                                   // it lands and the view flips by itself
+    await sleep(2400); // it lands and the view flips by itself
 
-    await click(page.locator("#feedback-in"));                           // say what is missing from the picture
+    await click(page.locator("#feedback-in")); // say what is missing from the picture
     await page.locator("#feedback-in").pressSequentially(FEEDBACK, { delay: 38 });
     await sleep(400);
     await click(page.locator("#stage-feedback"));
     await sleep(800);
 
-    await click(page.locator("#send"));                                  // feedback ships like any other send
+    await click(page.locator("#send")); // feedback ships like any other send
     seq = 4;
     await sleep(700);
-    state.visual.thread = [{ who: "user", text: FEEDBACK, at: new Date().toISOString() }, { who: "agent", text: REDRAW, at: new Date().toISOString() }];
+    state.visual.thread = [
+      { who: "user", text: FEEDBACK, at: new Date().toISOString() },
+      { who: "agent", text: REDRAW, at: new Date().toISOString() },
+    ];
     state.visual.drawing = { since: new Date().toISOString(), seq };
     state.agent = waiting();
     write(state);
-    await sleep(2400);                                                   // answered at once, redrawn in the background
+    await sleep(2400); // answered at once, redrawn in the background
 
     writeFileSync(join(session, "visual.html"), prototype(true));
-    state.visual = { kind: "prototype", version: 2, at: new Date().toISOString(), note: "v2: the conflict copy is a row in the list", thread: state.visual.thread, stale: false };
+    state.visual = {
+      kind: "prototype",
+      version: 2,
+      at: new Date().toISOString(),
+      note: "v2: the conflict copy is a row in the list",
+      thread: state.visual.thread,
+      stale: false,
+    };
     write(state);
-    await sleep(3200);                                                   // v2 lands in place, the note under the note
+    await sleep(3200); // v2 lands in place, the note under the note
   } finally {
     rolling = false;
     await roll;
@@ -338,7 +531,20 @@ try {
   // ---- assemble ----
   mkdirSync(dirname(out), { recursive: true });
   const vf = `fps=${FPS},scale=1024:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`;
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(frames, "f%04d.png"), "-filter_complex", vf, "-loop", "0", out]);
+  execFileSync("ffmpeg", [
+    "-y",
+    "-loglevel",
+    "error",
+    "-framerate",
+    String(FPS),
+    "-i",
+    join(frames, "f%04d.png"),
+    "-filter_complex",
+    vf,
+    "-loop",
+    "0",
+    out,
+  ]);
 } finally {
   rmSync(frames, { recursive: true, force: true });
   rmSync(home, { recursive: true, force: true });

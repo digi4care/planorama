@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// grill-with-ui server. Plain Node, no dependencies, no build step.
+// grill-with-ui server. The CLI itself is plain Node with no dependencies; `serve` delegates
+// the page and the HTTP routes to the SvelteKit build (build/handler.js), so `serve` needs a
+// built checkout — the six other subcommands run anywhere, build or no build.
 //
 //   new      --topic T [--intent I] [--doc P]         create a session folder under GRILL_HOME, print {session,key,project,id,doc,intent}
 //   serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach]
@@ -30,17 +32,13 @@ import path from "node:path";
 import os from "node:os";
 import tty from "node:tty";
 import { execFileSync, spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = path.dirname(SELF);
 const HOME = process.env.GRILL_HOME || path.join(os.homedir(), ".grill-with-ui");
 // ui.json is global, not per session: the theme must survive a new grill on a new port.
-const THEMES = ["system", "light", "dark"];
 const uiFile = path.join(HOME, "ui.json");
-const readTheme = () => {
-  try { const t = JSON.parse(fs.readFileSync(uiFile, "utf8")).theme; return THEMES.includes(t) ? t : "system"; } catch { return "system"; }
-};
 
 function parseArgs(argv) {
   const o = { _: [] };
@@ -120,23 +118,29 @@ function readState(session) {
 const isOpen = (q) => q.status === "open" || q.status === "reopened";
 
 // ---- sessions (for resume) ----
+// One session's summary row: what `sessions` prints per line, unfinished or not.
+function sessionRow(session, id, st) {
+  const qs = Array.isArray(st.questions) ? st.questions : [];
+  return {
+    session, id, topic: st.topic || "", intent: st.intent || "", doc: st.doc || "", created: st.created || "", finished: st.finished || null,
+    open: qs.filter(isOpen).length, answered: qs.filter((q) => q.status === "answered").length,
+    handled: Number(st.agent && st.agent.handled) || 0, lastSeq: lastSeq(path.join(session, "events.jsonl")),
+  };
+}
+// Newest first; ties break by id, so sessions stamped in the same second still sort stably.
+function listSessions(dir) {
+  const rows = [];
+  for (const id of fs.readdirSync(dir)) {
+    const st = readState(path.join(dir, id));
+    if (st) rows.push(sessionRow(path.join(dir, id), id, st));
+  }
+  rows.sort((a, b) => (b.created < a.created ? -1 : b.created > a.created ? 1 : b.id.localeCompare(a.id)));
+  return rows;
+}
 function cmdSessions(o) {
   const dir = path.join(HOME, "sessions", keyOf(projectRoot(process.cwd())));
   if (!fs.existsSync(dir)) return;
-  const rows = [];
-  for (const id of fs.readdirSync(dir)) {
-    const session = path.join(dir, id);
-    const st = readState(session);
-    if (!st) continue;
-    const qs = Array.isArray(st.questions) ? st.questions : [];
-    rows.push({
-      session, id, topic: st.topic || "", intent: st.intent || "", doc: st.doc || "", created: st.created || "", finished: st.finished || null,
-      open: qs.filter(isOpen).length, answered: qs.filter((q) => q.status === "answered").length,
-      handled: Number(st.agent && st.agent.handled) || 0, lastSeq: lastSeq(path.join(session, "events.jsonl")),
-    });
-  }
-  rows.sort((a, b) => (b.created < a.created ? -1 : b.created > a.created ? 1 : b.id.localeCompare(a.id)));
-  for (const r of rows) if (o.all || !r.finished) print(r);
+  for (const r of listSessions(dir)) if (o.all || !r.finished) print(r);
 }
 
 // ---- pending (replay on resume) ----
@@ -150,12 +154,10 @@ function cmdPending(o) {
 }
 
 // ---- listener: is an agent listening for sends? ----
-// The page warns when no agent is listening, because sends then only queue. A sign of life is a
-// heartbeat from a running `wait` (listener.json) or a patch (state.json's mtime: only the agent
-// writes it). It counts for LISTENER_FRESH_MS: the wait loop re-runs `wait` every few seconds, so
-// this spans the gap between one wait and the next, yet a listener that is gone shows within
-// half a minute. A `serve` whose output a Monitor reads is itself the listener (see stdoutIsRead).
-const LISTENER_FRESH_MS = 30_000;
+// The page warns when no agent is listening, because sends then only queue. A serve process
+// answers GET /listener itself (see src/routes/listener/+server.js); a `wait` heartbeat is
+// written here (HEARTBEAT_MS) and read there. A `serve` whose output a Monitor reads is itself
+// the listener (see stdoutIsRead).
 const HEARTBEAT_MS = 2000;
 // Does anything read what this process prints? Under a Monitor stdout is a pipe the harness
 // reads. Detached (stdout is serve.log), sent to /dev/null or NUL, or left on a terminal, nobody
@@ -163,15 +165,6 @@ const HEARTBEAT_MS = 2000;
 function stdoutIsRead() {
   if (tty.isatty(1)) return false;
   try { const s = fs.fstatSync(1); return !(s.isFile() || s.isCharacterDevice()); } catch { return true; }
-}
-function listenerOf(session, selfListening) {
-  if (selfListening) return { listening: true, via: "serve", at: new Date().toISOString(), session };
-  const signs = [];
-  try { const t = Date.parse(JSON.parse(fs.readFileSync(path.join(session, "listener.json"), "utf8")).at); if (Number.isFinite(t)) signs.push({ via: "wait", t }); } catch { /* no wait has run */ }
-  try { signs.push({ via: "patch", t: fs.statSync(path.join(session, "state.json")).mtimeMs }); } catch { /* no state */ }
-  const last = signs.sort((a, b) => b.t - a.t)[0];
-  if (!last) return { listening: false, via: null, at: null, session };
-  return { listening: Date.now() - last.t <= LISTENER_FRESH_MS, via: last.via, at: new Date(last.t).toISOString(), session };
 }
 
 // ---- serve ----
@@ -241,179 +234,256 @@ function openPage(url, command) {
   child.on("exit", (code) => report(code === 0));
   child.unref();
 }
-function cmdServe(o) {
-  const session = mustSession(o);
+// The listen address from --lan / --host; loopback is the default.
+function resolveListenHost(o, explicitHost) {
+  if (o.lan) {
+    if (!lanIPv4()) die("--lan needs a LAN IPv4 interface and none was found");
+    return { host: "0.0.0.0", needLanUrl: true };
+  }
+  if (explicitHost !== null) {
+    if (!explicitHost) die("--host needs an address");
+    return { host: explicitHost, needLanUrl: false };
+  }
+  return { host: "127.0.0.1", needLanUrl: false };
+}
+// Flag parsing and validation for serve. Dies on a bad combination, in this order, so a
+// failing flag fails before anything listens or detaches.
+function resolveServeFlags(o) {
   const explicitHost = o.host !== undefined ? (o.host !== true ? String(o.host) : "") : null;
   if (o.lan && explicitHost !== null) die("use --lan or --host <addr>, not both");
   const openCommand = o["open-command"] !== undefined && o["open-command"] !== true ? String(o["open-command"]) : null;
   if (o["open-command"] === true) die("--open-command needs a program path");
   if (o.open && openCommand) die("use --open or --open-command <program>, not both");
-  let host = "127.0.0.1";
-  let needLanUrl = false;
-  if (o.lan) {
-    if (!lanIPv4()) die("--lan needs a LAN IPv4 interface and none was found");
-    host = "0.0.0.0";
-    needLanUrl = true;
-  } else if (explicitHost !== null) {
-    if (!explicitHost) die("--host needs an address");
-    host = explicitHost;
-  }
-  // Flags are checked here, before detaching, so a bad combination fails in the foreground. The
-  // detached child gets every other flag (--lan, --host, --open ...) and does the opening itself,
-  // once it listens.
-  if (o.detach) return serveDetached(session);
+  return { ...resolveListenHost(o, explicitHost), openCommand };
+}
+// LAN exposure needs a per-serve secret: 128 bits minted fresh on every serve.
+// It travels in the printed LAN URL (?t=...) and is required on every request
+// whose socket is not loopback. Loopback keeps today's behavior untouched.
+function mintLanToken(host, needLanUrl) {
   const anyInterface = host === "0.0.0.0" || host === "::";
-  // LAN exposure needs a per-serve secret: 128 bits minted fresh on every serve.
-  // It travels in the printed LAN URL (?t=...) and is required on every request
-  // whose socket is not loopback. Loopback keeps today's behavior untouched.
   const exposed = needLanUrl || anyInterface || !isLoopbackHost(host);
-  const lanToken = exposed ? crypto.randomBytes(16).toString("hex") : null;
+  return { anyInterface, lanToken: exposed ? crypto.randomBytes(16).toString("hex") : null };
+}
+// SvelteKit's generated bootstrap imports its assets same-origin without the query string,
+// so the root GET also mints a host-only session cookie carrying the same token; both the
+// Host guard and the non-loopback token guard accept either transport. The token is hex, so
+// the cookie value needs no encoding, and the compare stays timing-safe via tokenOk.
+const LAN_COOKIE = "grill_lan";
+function lanTokenGuard(lanToken) {
   const tokenOk = (got) => {
     if (!lanToken || typeof got !== "string" || !got) return false;
     const a = Buffer.from(got), b = Buffer.from(lanToken);
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
-  const events = path.join(session, "events.jsonl");
-  const stateFile = path.join(session, "state.json");
-  const serverFile = path.join(session, "server.json");
-  const selfListening = stdoutIsRead();
-  const page = path.join(HERE, "page.html");
-  let seq = lastSeq(events);
-  let lastGoodState = null;
-  let selfHosts = [];
-  let selfOrigins = [];
-
-  const send = (res, code, body, type, headers = {}) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store", ...headers }); res.end(body); };
-  const json = (res, code, obj, headers) => send(res, code, JSON.stringify(obj), "application/json", headers);
-  // A Send is a few KB even with long thread messages; 1 MB is generous and keeps a runaway
-  // or hostile client from growing this process without bound. Rejects with TOO_LARGE.
-  const MAX_BODY = 1024 * 1024;
-  const TOO_LARGE = Symbol("too large");
-  const readBody = (req) => new Promise((resolve, reject) => {
-    if (Number(req.headers["content-length"]) > MAX_BODY) return reject(TOO_LARGE);
-    const chunks = []; let n = 0;
-    req.on("data", (c) => {
-      n += c.length;
-      if (n > MAX_BODY) { req.removeAllListeners("data"); reject(TOO_LARGE); return; }
-      chunks.push(c);
-    });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
-  });
-  // Closing the socket while the client is still writing makes the kernel reset the connection
-  // and the client never sees the 413. So the rest is read and dropped (never kept), and a
-  // client still sending 2 s later is cut off.
-  const tooLarge = (req, res) => {
-    req.resume();
-    setTimeout(() => { if (!req.complete) req.socket.destroy(); }, 2000).unref();
-    json(res, 413, { error: "request body too large (limit 1 MB)" });
+  const cookieToken = (req) => {
+    const raw = req.headers.cookie;
+    if (typeof raw !== "string") return null;
+    for (const part of raw.split(";")) {
+      const eq = part.indexOf("=");
+      if (eq > 0 && part.slice(0, eq).trim() === LAN_COOKIE) return part.slice(eq + 1).trim();
+    }
+    return null;
   };
-  // DNS rebinding: a web page whose hostname the attacker re-points at 127.0.0.1 becomes
-  // "same-origin" with this server in the browser's eyes and could read /state, /events and
-  // /visual. Its requests still carry the attacker's hostname in Host, so answer only requests
-  // addressed to this server's own loopback names. A mode that listens beyond loopback adds
-  // its own host:port to selfHosts (and so to selfOrigins). In LAN mode a non-loopback socket
-  // that presents a valid token may use any Host (the page opened as http://<name>.local:<port>/?t=…):
-  // the token is the authentication there, and a rebinding page cannot know it. A loopback
-  // socket gets no such pass: a foreign Host on loopback is refused whatever the query says.
-  const hostAllowed = (req, u) => selfHosts.includes(String(req.headers.host || "").toLowerCase())
-    || (!!lanToken && !isLoopbackAddr(req.socket.remoteAddress) && tokenOk(u.searchParams.get("t")));
-  // Browsers set Origin on every POST, same-origin or not; reject a mismatch so another tab (or
-  // the sandboxed visual iframe, whose Origin is "null") can't forge a request. No Origin at all —
-  // curl, wait mode, this project's own tests — is still allowed. http://localhost:<port> is this
-  // same server, so that spelling passes too. In LAN mode a valid token is the authentication, so
-  // it skips the allowlist (the page may be opened as http://<name>.local:<port>/?t=…), except for
-  // the opaque "null" origin: the visual iframe's src carries the token too.
+  const tokenFrom = (req, u) => tokenOk(u.searchParams.get("t")) || tokenOk(cookieToken(req));
+  return { tokenOk, cookieToken, tokenFrom };
+}
+// The endpoints of the SvelteKit build run in this process and read their session context
+// from these variables, so they are set before build/handler.js is imported. BODY_SIZE_LIMIT
+// is lifted so the adapter's own 512kb cap cannot preempt the wrapper's exact 1 MiB contract
+// (enforced on the socket below, where its drain/destroy semantics are implementable).
+function configureServeEnv(session, lanToken, selfListening) {
+  process.env.GRILL_SESSION = session;
+  process.env.GRILL_UI_FILE = uiFile;
+  process.env.GRILL_LAN_TOKEN = lanToken || "";
+  process.env.GRILL_SELF_LISTENING = selfListening ? "1" : "0";
+  // The /send sequence starts from the maximum numeric seq found at server startup (section
+  // 4.4), captured here so the endpoint never computes it lazily on the first send.
+  process.env.GRILL_SEQ_BASE = String(lastSeq(path.join(session, "events.jsonl")));
+  process.env.BODY_SIZE_LIMIT = "Infinity";
+}
+async function loadBuiltHandler() {
+  const handlerPath = path.join(HERE, "build", "handler.js");
+  try {
+    return (await import(pathToFileURL(handlerPath).href)).handler;
+  } catch (e) {
+    die(`built server missing or unreadable at ${handlerPath} (${oneLine(e && e.message ? e.message : e)}); build the app first (run the package build in ${HERE})`, 1);
+  }
+}
+const sendResponse = (res, code, body, type, headers = {}) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store", ...headers }); res.end(body); };
+const sendJson = (res, code, obj, headers) => sendResponse(res, code, JSON.stringify(obj), "application/json", headers);
+// A Send is a few KB even with long thread messages; 1 MB is generous and keeps a runaway
+// or hostile client from growing this process without bound.
+const MAX_BODY = 1024 * 1024;
+// The 1 MiB cap on the two body-reading POST routes lives here, in the only place that can
+// keep its socket contract: a complete oversized body is drained so a keep-alive connection
+// stays reusable, while an incomplete one has its socket destroyed 2 s after the response.
+const readCappedBody = (req, res, ok) => {
+  let refused = false;
+  const refuse = () => {
+    if (refused) return;
+    refused = true;
+    sendJson(res, 413, { error: "request body too large (limit 1 MB)" });
+    // Keep reading and discard the rest: once a complete oversized request has been
+    // consumed the connection is healthy again. If the request never completes, the
+    // socket is destroyed 2 s after the response instead of lingering.
+    const destroy = setTimeout(() => req.socket.destroy(), 2000);
+    req.on("end", () => clearTimeout(destroy));
+    req.on("error", () => clearTimeout(destroy));
+    req.resume();
+  };
+  // A declared oversize is refused without reading a byte; a lying or absent header is
+  // caught by counting the stream.
+  if (Number(req.headers["content-length"]) > MAX_BODY) return refuse();
+  const chunks = [];
+  let size = 0;
+  req.on("data", (chunk) => {
+    if (refused) return;
+    size += chunk.length;
+    if (size > MAX_BODY) return refuse();
+    chunks.push(chunk);
+  });
+  req.on("end", () => { if (!refused) ok(Buffer.concat(chunks)); });
+  req.on("error", () => { refused = true; });
+};
+// The wrapper has already consumed the body, so the adapter gets a fresh request whose
+// stream replays the buffered bytes; headers and socket stay the original ones.
+const replayRequest = (req, body) => {
+  const replay = new http.IncomingMessage(req.socket);
+  replay.method = req.method;
+  replay.url = req.url;
+  replay.headers = { ...req.headers, "content-length": String(body.length) };
+  replay.rawHeaders = req.rawHeaders;
+  replay.httpVersion = req.httpVersion;
+  replay.complete = true;
+  replay.push(body);
+  replay.push(null);
+  return replay;
+};
+// DNS rebinding: a web page whose hostname the attacker re-points at 127.0.0.1 becomes
+// "same-origin" with this server in the browser's eyes and could read /state, /events and
+// /visual. Its requests still carry the attacker's hostname in Host, so answer only requests
+// addressed to this server's own loopback names. A mode that listens beyond loopback adds
+// its own host:port to self.hosts (and so to self.origins). In LAN mode a non-loopback socket
+// that presents a valid token may use any Host (the page opened as http://<name>.local:<port>/?t=…):
+// the token is the authentication there, and a rebinding page cannot know it. A loopback
+// socket gets no such pass: a foreign Host on loopback is refused whatever the query says.
+// Browsers set Origin on every POST, same-origin or not; reject a mismatch so another tab (or
+// the sandboxed visual iframe, whose Origin is "null") can't forge a request. No Origin at all —
+// curl, wait mode, this project's own tests — is still allowed. http://localhost:<port> is this
+// same server, so that spelling passes too. In LAN mode a valid token is the authentication, so
+// it skips the allowlist (the page may be opened as http://<name>.local:<port>/?t=…), except for
+// the opaque "null" origin: the visual iframe's src carries the token too.
+function makeRequestGuards({ lanToken, tokenOk, tokenFrom, self }) {
+  const hostAllowed = (req, u) => self.hosts.includes(String(req.headers.host || "").toLowerCase())
+    || (!!lanToken && !isLoopbackAddr(req.socket.remoteAddress) && tokenFrom(req, u));
   const originOk = (req, u) => {
     const o = req.headers.origin;
-    if (o === undefined || selfOrigins.includes(o)) return true;
+    if (o === undefined || self.origins.includes(o)) return true;
     return o !== "null" && tokenOk(u.searchParams.get("t"));
   };
-
-  const srv = http.createServer(async (req, res) => {
-    const u = new URL(req.url, "http://x");
-    const { pathname } = u;
-    if (!hostAllowed(req, u)) return json(res, 403, { error: "unrecognized Host header" });
-    // Without the token a LAN neighbor could curl a send into the agent's
-    // monitor (no-Origin requests are allowed on loopback, where only local
-    // processes can reach the port). Gate every non-loopback socket, all paths.
-    if (lanToken && !isLoopbackAddr(req.socket.remoteAddress)) {
-      if (!tokenOk(u.searchParams.get("t"))) return json(res, 403, { error: "missing or invalid LAN token" });
-    }
-    if (req.method === "GET" && pathname === "/") {
-      const html = fs.readFileSync(page, "utf8").replace("__GRILL_THEME__", readTheme());
-      return send(res, 200, html, "text/html; charset=utf-8");
-    }
-    if (req.method === "GET" && pathname === "/state") {
-      // `patch` swaps state.json in atomically, but a hand-written file can be caught mid-write:
-      // then serve the last parse that worked.
-      try { const raw = fs.readFileSync(stateFile, "utf8"); JSON.parse(raw); lastGoodState = raw; } catch { /* keep lastGoodState */ }
-      if (lastGoodState === null) return json(res, 404, { error: "no state" });
-      return send(res, 200, lastGoodState, "application/json");
-    }
-    if (req.method === "GET" && pathname === "/listener") return json(res, 200, listenerOf(session, selfListening));
-    if (req.method === "GET" && pathname === "/events") return send(res, 200, fs.existsSync(events) ? fs.readFileSync(events) : "", "application/x-ndjson");
-    if (req.method === "GET" && pathname === "/visual") {
-      const visual = path.join(session, "visual.html"); // written only by the agent; shown by the page in a sandboxed iframe
-      if (!fs.existsSync(visual)) return json(res, 404, { error: "no visual" });
-      // The iframe's sandbox attribute only applies inside the page; this header sandboxes the
-      // visual wherever it is opened (a new tab, a bookmark), so its scripts never get this
-      // server's origin and with it /state, /events or a same-origin /send.
-      return send(res, 200, fs.readFileSync(visual), "text/html; charset=utf-8", { "content-security-policy": "sandbox allow-scripts" });
-    }
-    if (req.method === "POST" && pathname === "/send") {
-      if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
-      let parsed;
-      try { parsed = JSON.parse(await readBody(req)); } catch (e) { return e === TOO_LARGE ? tooLarge(req, res) : json(res, 400, { error: "body must be JSON" }); }
-      if (!parsed || !Array.isArray(parsed.actions) || parsed.actions.length === 0) return json(res, 400, { error: "actions must be a non-empty array" });
-      const line = JSON.stringify({ type: "send", seq: ++seq, at: new Date().toISOString(), session, actions: parsed.actions });
-      fs.appendFileSync(events, line + "\n");
-      process.stdout.write(line + "\n"); // this is what wakes the agent
-      return json(res, 200, { ok: true, seq });
-    }
-    if (req.method === "POST" && pathname === "/theme") {
-      if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
-      let t;
-      try { t = JSON.parse(await readBody(req)).theme; } catch (e) { if (e === TOO_LARGE) return tooLarge(req, res); }
-      if (!THEMES.includes(t)) return json(res, 400, { error: "theme must be system, light or dark" });
-      writeJson(uiFile, { theme: t });
-      return json(res, 200, { ok: true });
-    }
-    json(res, 404, { error: "not found" });
-  });
-  // Port choice: an explicit --port wins; otherwise retry last time's port (so an open tab
-  // just resumes polling after a restart) and fall back to ephemeral if it is taken.
+  return { hostAllowed, originOk, tokenOk, tokenFrom };
+}
+const isBodyRoute = (req, u) => req.method === "POST" && (u.pathname === "/send" || u.pathname === "/theme");
+// Without the token a LAN neighbor could curl a send into the agent's
+// monitor (no-Origin requests are allowed on loopback, where only local
+// processes can reach the port). Gate every non-loopback socket, all paths.
+const lanTokenGatePasses = (req, u, lanToken, tokenFrom) =>
+  !lanToken || isLoopbackAddr(req.socket.remoteAddress) || tokenFrom(req, u);
+function handleBodyRoute(req, res, u, guards, handler) {
+  if (!guards.originOk(req, u)) return sendJson(res, 403, { error: "cross-origin request rejected" });
+  readCappedBody(req, res, (body) => handler(replayRequest(req, body), res, () => sendJson(res, 404, { error: "not found" })));
+}
+// A valid non-loopback GET /?t=<token> also plants the session cookie (host-only: no
+// Domain attribute) before the adapter answers, so the bootstrap's subsequent same-origin
+// asset requests authenticate via the cookie half of tokenFrom.
+function plantLanCookie(req, res, u, lanToken, tokenOk) {
+  if (req.method === "GET" && u.pathname === "/" && lanToken && !isLoopbackAddr(req.socket.remoteAddress)
+    && tokenOk(u.searchParams.get("t"))) {
+    res.setHeader("set-cookie", `${LAN_COOKIE}=${lanToken}; HttpOnly; SameSite=Strict; Path=/`);
+  }
+}
+// This wrapper owns binding, the first three guards and the 1 MiB body cap; the SvelteKit
+// hook owns the route table and the exact 404 fallback, and the endpoints own the rest of
+// the route contracts.
+function handleRequest(req, res, { lanToken, guards, handler }) {
+  const u = new URL(req.url, "http://x");
+  if (!guards.hostAllowed(req, u)) return sendJson(res, 403, { error: "unrecognized Host header" });
+  if (!lanTokenGatePasses(req, u, lanToken, guards.tokenFrom)) return sendJson(res, 403, { error: "missing or invalid LAN token" });
+  if (isBodyRoute(req, u)) return handleBodyRoute(req, res, u, guards, handler);
+  plantLanCookie(req, res, u, lanToken, guards.tokenOk);
+  handler(req, res, () => sendJson(res, 404, { error: "not found" }));
+}
+// Port choice: an explicit --port wins; otherwise retry last time's port (so an open tab
+// just resumes polling after a restart) and fall back to ephemeral if it is taken.
+function listenWithPortFallback(srv, o, serverFile, host) {
   const explicit = o.port !== undefined && o.port !== true;
   let attempt = explicit ? Number(o.port) : rememberedPort(serverFile);
   srv.on("error", (e) => {
     if (!srv.listening && !explicit && attempt !== 0 && e.code === "EADDRINUSE") { attempt = 0; srv.listen(0, host); return; }
     die(`server error: ${e.message}`, 1);
   });
-  srv.on("listening", () => {
-    const { port } = srv.address();
-    const display = anyInterface ? "127.0.0.1" : host;
-    let url = `http://${display}:${port}/`;
-    let lanUrl = null;
-    if (lanToken && (needLanUrl || anyInterface)) {
-      const lan = lanIPv4();
-      if (lan) lanUrl = `http://${lan}:${port}/?t=${lanToken}`;
-    } else if (lanToken) {
-      // Explicit --host with a non-loopback address: the primary URL is the LAN URL.
-      url = `http://${display}:${port}/?t=${lanToken}`;
-    }
-    // Every URL printed above names a host this server answers to.
-    selfHosts = ["127.0.0.1", "localhost", "[::1]"].map((h) => `${h}:${port}`);
-    if (lanUrl) selfHosts.push(new URL(lanUrl).host);
-    if (!anyInterface && display !== "127.0.0.1" && display !== "localhost") {
-      const h = display.toLowerCase();
-      selfHosts.push(`${h.includes(":") && !h.startsWith("[") ? `[${h}]` : h}:${port}`);
-    }
-    selfOrigins = selfHosts.map((h) => `http://${h}`);
-    writeJson(serverFile, { url, port, pid: process.pid, started: new Date().toISOString(), host, ...(lanUrl ? { lanUrl } : {}) });
-    print({ type: "ready", url, session, ...(lanUrl ? { lanUrl } : {}) });
-    if (o.open || openCommand) openPage(url, openCommand);
-  });
   srv.listen(attempt, host);
+}
+// The printable URLs: the primary is the loopback display URL, plus a LAN URL when the
+// server listens beyond loopback; an explicit non-loopback --host makes the primary the
+// LAN URL instead. The LAN URL is printed only when the server actually listens beyond
+// loopback (--lan or an --host that binds all interfaces).
+function serveUrls({ host, anyInterface, needLanUrl, lanToken, port }) {
+  const display = anyInterface ? "127.0.0.1" : host;
+  const url = `http://${display}:${port}/`;
+  if (lanToken && (needLanUrl || anyInterface)) {
+    const lan = lanIPv4();
+    return { url, lanUrl: lan ? `http://${lan}:${port}/?t=${lanToken}` : null, display };
+  }
+  if (lanToken) {
+    // Explicit --host with a non-loopback address: the primary URL is the LAN URL.
+    return { url: `http://${display}:${port}/?t=${lanToken}`, lanUrl: null, display };
+  }
+  return { url, lanUrl: null, display };
+}
+// Every URL serveUrls prints names a host this server answers to; record those hosts (and
+// their origins) for the Host and Origin guards.
+function selfAddresses({ port, anyInterface, display, lanUrl }) {
+  const hosts = ["127.0.0.1", "localhost", "[::1]"].map((h) => `${h}:${port}`);
+  if (lanUrl) hosts.push(new URL(lanUrl).host);
+  if (!anyInterface && display !== "127.0.0.1" && display !== "localhost") {
+    const h = display.toLowerCase();
+    hosts.push(`${h.includes(":") && !h.startsWith("[") ? `[${h}]` : h}:${port}`);
+  }
+  return { hosts, origins: hosts.map((h) => `http://${h}`) };
+}
+// Once listening: record the hosts and origins this server answers to, persist server.json,
+// print the ready line, and open the page if asked.
+function announceReady(srv, { session, serverFile, host, anyInterface, needLanUrl, lanToken, self, open, openCommand }) {
+  const { port } = srv.address();
+  const { url, lanUrl, display } = serveUrls({ host, anyInterface, needLanUrl, lanToken, port });
+  const addresses = selfAddresses({ port, anyInterface, display, lanUrl });
+  self.hosts = addresses.hosts;
+  self.origins = addresses.origins;
+  writeJson(serverFile, { url, port, pid: process.pid, started: new Date().toISOString(), host, ...(lanUrl ? { lanUrl } : {}) });
+  print({ type: "ready", url, session, ...(lanUrl ? { lanUrl } : {}) });
+  if (open || openCommand) openPage(url, openCommand);
+}
+async function cmdServe(o) {
+  const session = mustSession(o);
+  const { host, needLanUrl, openCommand } = resolveServeFlags(o);
+  if (o.monitor === true && o.detach) die("--monitor cannot be combined with --detach");
+  // Flags are checked here, before detaching, so a bad combination fails in the foreground. The
+  // detached child gets every other flag (--lan, --host, --open ...) and does the opening itself,
+  // once it listens.
+  if (o.detach) return serveDetached(session);
+  const { anyInterface, lanToken } = mintLanToken(host, needLanUrl);
+  const tokens = lanTokenGuard(lanToken);
+  const serverFile = path.join(session, "server.json");
+  // The skill sets --monitor only when the harness subscribes to this foreground process's stdout.
+  const selfListening = o.monitor === true || stdoutIsRead();
+  configureServeEnv(session, lanToken, selfListening);
+  const handler = await loadBuiltHandler();
+  const self = { hosts: [], origins: [] };
+  const guards = makeRequestGuards({ lanToken, tokenOk: tokens.tokenOk, tokenFrom: tokens.tokenFrom, self });
+  const srv = http.createServer((req, res) => handleRequest(req, res, { lanToken, guards, handler }));
+  srv.on("listening", () => announceReady(srv, { session, serverFile, host, anyInterface, needLanUrl, lanToken, self, open: o.open, openCommand }));
+  listenWithPortFallback(srv, o, serverFile, host);
   // server.json stays on exit on purpose: it remembers the port for the next serve, and
   // `url` checks the pid before trusting it.
   const bye = () => process.exit(0);
@@ -435,36 +505,60 @@ async function runningServer(session) {
     return r.ok && (await r.json()).session === session ? info : null;
   } catch { return null; }
 }
-async function serveDetached(session) {
-  const serverFile = path.join(session, "server.json");
-  const log = path.join(session, "serve.log");
-  const running = await runningServer(session);
-  if (running) return print({ type: "ready", url: running.url, session, ...(running.lanUrl ? { lanUrl: running.lanUrl } : {}), pid: running.pid, log, already: true });
+// Start the same server as a detached child with its output in serve.log and no inherited
+// pipes. windowsHide: no console window on Windows. detached: its own process group
+// (POSIX: a new session, so a closing terminal's SIGHUP does not reach it). Returns the
+// child and a probe for why it is gone (signal, "exit N", or a spawn error).
+function spawnDetachedServer(log) {
   const out = fs.openSync(log, "w");
-  // windowsHide: no console window on Windows. detached: its own process group (POSIX: a new
-  // session, so a closing terminal's SIGHUP does not reach it).
   const child = spawn(process.execPath, [SELF, ...process.argv.slice(2).filter((a) => a !== "--detach")],
     { detached: true, stdio: ["ignore", out, out], windowsHide: true });
   fs.closeSync(out);
   let exited = null;
   child.on("exit", (code, signal) => { exited = signal || `exit ${code}`; });
   child.on("error", (e) => { exited = e.message; });
-  const lastLogLine = () => {
-    try { return (fs.readFileSync(log, "utf8").trim().split("\n").pop() || "").replace(/^grill: /, ""); } catch { return ""; }
+  return { child, hasExited: () => exited };
+}
+// The server records its url in server.json once listening; trust the file only once it
+// names this child. Anything unreadable or half-written means "not yet".
+function readDetachedInfo(serverFile, pid) {
+  try {
+    const info = JSON.parse(fs.readFileSync(serverFile, "utf8"));
+    return info && info.pid === pid && info.url ? info : null;
+  } catch { return null; }
+}
+// One failure line, naming the last serve.log line so the reason is visible without a stack.
+function detachFail(log) {
+  return (why) => {
+    let last = "";
+    try { last = oneLine((fs.readFileSync(log, "utf8").trim().split("\n").pop() || "").replace(/^grill: /, "")); } catch { /* no log yet */ }
+    die(`serve --detach: ${why}${last ? `: ${last}` : ""}; see ${log}`, 1);
   };
-  const fail = (why) => { const last = oneLine(lastLogLine()); die(`serve --detach: ${why}${last ? `: ${last}` : ""}; see ${log}`, 1); };
+}
+// Best-effort kill of the timed-out child; a child that already exited is fine.
+function killQuietly(pid) { try { process.kill(pid); } catch { /* already gone */ } }
+// Wait for the child to record its url in server.json: poll every 50ms for up to 10s. On
+// ready, unref the child so this process can exit and return its info. If the child stops
+// first or the deadline passes (kill it then), fail reports the reason and exits.
+async function awaitDetachedReady(serverFile, log, child, hasExited) {
+  const fail = detachFail(log);
   const deadline = Date.now() + 10_000;
   for (;;) {
-    let info = null;
-    try { info = JSON.parse(fs.readFileSync(serverFile, "utf8")); } catch { /* not written yet */ }
-    if (info && info.pid === child.pid && info.url) {
-      child.unref();
-      return print({ type: "ready", url: info.url, session, ...(info.lanUrl ? { lanUrl: info.lanUrl } : {}), pid: child.pid, log });
-    }
-    if (exited) return fail(`the server stopped before it was ready (${exited})`);
-    if (Date.now() > deadline) { try { process.kill(child.pid); } catch { /* already gone */ } return fail("the server did not start within 10s"); }
+    const info = readDetachedInfo(serverFile, child.pid);
+    if (info) { child.unref(); return info; }
+    if (hasExited()) return fail(`the server stopped before it was ready (${hasExited()})`);
+    if (Date.now() > deadline) { killQuietly(child.pid); return fail("the server did not start within 10s"); }
     await sleep(50);
   }
+}
+async function serveDetached(session) {
+  const serverFile = path.join(session, "server.json");
+  const log = path.join(session, "serve.log");
+  const running = await runningServer(session);
+  if (running) return print({ type: "ready", url: running.url, session, ...(running.lanUrl ? { lanUrl: running.lanUrl } : {}), pid: running.pid, log, already: true });
+  const { child, hasExited } = spawnDetachedServer(log);
+  const info = await awaitDetachedReady(serverFile, log, child, hasExited);
+  return print({ type: "ready", url: info.url, session, ...(info.lanUrl ? { lanUrl: info.lanUrl } : {}), pid: child.pid, log });
 }
 
 // ---- wait (blocking, for agents without a Monitor tool) ----
@@ -476,8 +570,8 @@ function cmdWait(o) {
   // returned, which is why wait mode passes --after <agent.handled> explicitly.
   const after = o.after !== undefined && o.after !== true ? Number(o.after) : lastSeq(events);
   const deadline = Date.now() + Number(o.timeout !== undefined && o.timeout !== true ? o.timeout : 480) * 1000;
-  // The heartbeat tells the page an agent is listening (see listenerOf). A failed write only
-  // costs one beat, so it never stops the wait.
+  // The heartbeat tells the page an agent is listening (see the /listener route). A failed
+  // write only costs one beat, so it never stops the wait.
   const listenerFile = path.join(session, "listener.json");
   let beat = 0;
   const tick = () => {
@@ -595,6 +689,19 @@ function mergeOne(current, p, where, appends = []) {
   }
   return out;
 }
+// A patch entry for an id state.json does not know is a new question: it needs round, title,
+// and rec, and gets the defaults for everything it leaves out.
+function newQuestionFromPatch(qs, p) {
+  if (p.title == null) {
+    const ids = qs.map((q) => q && q.id).join(", ") || "none yet";
+    bad(`no question ${JSON.stringify(p.id)} in state.json (ids: ${ids}); a new question needs round, title, and rec`);
+  }
+  const missing = ["round", "rec"].filter((k) => p[k] == null);
+  if (missing.length) bad(`new question ${p.id} needs ${missing.join(" and ")}`);
+  const q = mergeOne({}, p, p.id, THREAD);
+  for (const [k, d] of Object.entries(newQuestionDefaults())) if (!(k in q)) q[k] = d;
+  return q;
+}
 function patchQuestions(current, list) {
   if (!Array.isArray(list)) bad("questions in a patch must be an array of entries, each with an id");
   if (!Array.isArray(current)) bad("questions in state.json is not an array");
@@ -602,16 +709,8 @@ function patchQuestions(current, list) {
   for (const p of list) {
     if (!isObj(p) || typeof p.id !== "string" || !p.id) bad("every question entry in a patch needs a string id");
     const i = qs.findIndex((q) => isObj(q) && q.id === p.id);
-    if (i >= 0) { qs[i] = mergeOne(qs[i], p, p.id, THREAD); continue; }
-    if (p.title == null) {
-      const ids = qs.map((q) => q && q.id).join(", ") || "none yet";
-      bad(`no question ${JSON.stringify(p.id)} in state.json (ids: ${ids}); a new question needs round, title, and rec`);
-    }
-    const missing = ["round", "rec"].filter((k) => p[k] == null);
-    if (missing.length) bad(`new question ${p.id} needs ${missing.join(" and ")}`);
-    const q = mergeOne({}, p, p.id, THREAD);
-    for (const [k, d] of Object.entries(newQuestionDefaults())) if (!(k in q)) q[k] = d;
-    qs.push(q);
+    if (i >= 0) qs[i] = mergeOne(qs[i], p, p.id, THREAD);
+    else qs.push(newQuestionFromPatch(qs, p));
   }
   return qs;
 }
@@ -766,32 +865,40 @@ function validateAxesChange(previous, next) {
   if (axes(previous) !== axes(next)) bad("axes cannot change while ratings remain; choose axes before rating options");
 }
 
-function cmdPatch(o) {
-  const session = mustSession(o);
-  const file = path.join(session, "state.json");
-  let text;
+// Where the patch text comes from: --file, or stdin when it is piped.
+function readPatchText(o) {
   if (o.file !== undefined) {
     if (o.file === true) die("--file needs a path");
-    try { text = fs.readFileSync(path.resolve(o.file), "utf8"); } catch (e) { die(`cannot read the patch file ${o.file}: ${e.code || oneLine(e.message)}`); }
-  } else {
-    // tty.isatty, not process.stdin.isTTY: touching process.stdin creates a stream that makes fd 0
-    // non-blocking, and the read below would then fail with EAGAIN if the patch has not arrived yet.
-    if (tty.isatty(0)) die("no patch: pipe a JSON patch on stdin or pass --file <path>");
-    try { text = fs.readFileSync(0, "utf8"); } catch (e) { die(`cannot read the patch from stdin: ${e.code || oneLine(e.message)}`); }
+    try { return fs.readFileSync(path.resolve(o.file), "utf8"); } catch (e) { die(`cannot read the patch file ${o.file}: ${e.code || oneLine(e.message)}`); }
   }
+  // tty.isatty, not process.stdin.isTTY: touching process.stdin creates a stream that makes fd 0
+  // non-blocking, and the read below would then fail with EAGAIN if the patch has not arrived yet.
+  if (tty.isatty(0)) die("no patch: pipe a JSON patch on stdin or pass --file <path>");
+  try { return fs.readFileSync(0, "utf8"); } catch (e) { die(`cannot read the patch from stdin: ${e.code || oneLine(e.message)}`); }
+}
+function parsePatch(text) {
   if (!text.trim()) die("empty patch: send a JSON object shaped like state.json");
-  let p;
-  try { p = JSON.parse(text); } catch (e) { die(`the patch is not valid JSON (state.json unchanged): ${oneLine(e.message)}`); }
+  try { return JSON.parse(text); } catch (e) { die(`the patch is not valid JSON (state.json unchanged): ${oneLine(e.message)}`); }
+}
+function readStateForPatch(session, file) {
   if (!fs.existsSync(file)) die(`no state.json in ${session}; \`new\` creates it`);
-  let state;
-  try { state = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { die(`state.json in ${session} is not valid JSON, so it was not patched: ${oneLine(e.message)}`); }
-  let next;
-  try { next = applyPatch(state, p, new Date().toISOString()); validateState(next); validateAxesChange(state, next); } catch (e) {
-    // Every failure owes the caller one line, never a stack trace: an error the merge never
-    // expected (a patch nested deep enough to overflow clean, say) reports the same way.
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { die(`state.json in ${session} is not valid JSON, so it was not patched: ${oneLine(e.message)}`); }
+}
+// Merge, stamp, and validate. Every failure owes the caller one line, never a stack trace:
+// an error the merge never expected (a patch nested deep enough to overflow clean, say)
+// reports the same way.
+function applyValidatedPatch(state, p, now) {
+  try { const next = applyPatch(state, p, now); validateState(next); validateAxesChange(state, next); return next; } catch (e) {
     die(e instanceof PatchError ? `patch rejected (state.json unchanged): ${oneLine(e.message)}`
       : `could not apply the patch (state.json unchanged): ${oneLine(e.message)}`);
   }
+}
+function cmdPatch(o) {
+  const session = mustSession(o);
+  const file = path.join(session, "state.json");
+  const p = parsePatch(readPatchText(o));
+  const state = readStateForPatch(session, file);
+  const next = applyValidatedPatch(state, p, new Date().toISOString());
   let bytes;
   try { bytes = writeJson(file, next); } catch (e) { die(`could not write state.json: ${e.code || oneLine(e.message)}`, 1); }
   // One short line, never the state itself: keeping the state out of the agent's context is the point.
@@ -802,7 +909,7 @@ function cmdPatch(o) {
 const o = parseArgs(process.argv.slice(2));
 const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, patch: cmdPatch };
 // own keys only: `toString` and friends are inherited, not subcommands
-// serve --detach is async; an unexpected failure still owes the caller one line, not a stack trace.
+// serve and serve --detach are async; an unexpected failure still owes the caller one line, not a stack trace.
 Promise.resolve((Object.hasOwn(cmds, o._[0] ?? "") ? cmds[o._[0]]
   : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|patch [--session DIR] ..."))(o))
   .catch((e) => die(oneLine(e && e.message ? e.message : e), 1));

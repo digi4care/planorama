@@ -1,9 +1,9 @@
 ---
-name: grill-with-ui
-description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "grill with ui", invokes /grill-with-ui with a topic, or says "/grill-with-ui resume".
+name: planorama
+description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "planorama", invokes /planorama with a topic, or says "/planorama resume".
 ---
 
-# grill-with-ui
+# planorama
 
 `$SKILL` below means this skill's base directory (the folder holding this file). Everything is
 plain Node with no install step: `node $SKILL/server.mjs <command>`.
@@ -101,7 +101,7 @@ node $SKILL/server.mjs patch --session <session> <<'GRILL_PATCH'
 GRILL_PATCH
 ```
 
-## Start (`/grill-with-ui <topic>`, `$grill-with-ui <topic>`, or "grill with ui: <topic>")
+## Start (`/planorama <topic>`, `$planorama <topic>`, or "planorama: <topic>")
 
 1. From the project directory run
    `node $SKILL/server.mjs new --topic "<topic>" --intent "<why this grill exists, 1-2 sentences>" --doc "<doc path>"`.
@@ -116,7 +116,8 @@ GRILL_PATCH
    (see Interview method), plus any `terms`, `axes` if the default four do not fit the topic,
    and `"agent": { "status": "waiting" }`.
 3. Open a **persistent Monitor** (`persistent: true`) whose command is
-   `node $SKILL/server.mjs serve --session <session> --open`, description `grill page: <topic>`.
+   `node $SKILL/server.mjs serve --session <session> --open --monitor`, description `grill page: <topic>`.
+   `--monitor` explicitly marks this foreground server as the persistent listener; use it only when the harness subscribes to its stdout.
    No Monitor tool in your harness (Codex, Gemini CLI, Cursor, Copilot, others)? Use
    "Wait mode" at the end of this file for this step and for every wait after it.
    `--open` opens the page in the user's browser once the server is listening. Pass it
@@ -135,7 +136,7 @@ GRILL_PATCH
    token included, since the second machine must open that full address), how many questions wait, and the doc path (say the user can change
    the path by typing in the terminal). Return to listening.
 
-## Resume (`/grill-with-ui resume`)
+## Resume (`/planorama resume`)
 
 1. From the project directory run `node $SKILL/server.mjs sessions` (one JSON line per
    unfinished session, newest first; `--all` includes finished ones).
@@ -199,8 +200,8 @@ described there, then return to listening.
      set the question's `status: "reopened"`, append the quoted note to its `thread`, set
      its `rec` to what the note implies, and set `updated: true`. The answer changes only
      when the user answers the reopened question. The visual follows the note either way.
-   - `finish` → see Finish below, after the other actions. For what the page includes when
-     the user confirms, see [README: Use](README.md#use).
+   - `finish` → see Finish below, after the other actions. When the user confirms, the page
+     sends at once, including the same pending items as Send.
 3. If an answer changes the recommendation of a still-open question, give that question its
    new `rec` and `updated: true` (the page marks it). Set `updated: false` once the user
    answers it.
@@ -313,7 +314,7 @@ keeps answering and sending while the subagent draws.
    and you get a completion notice later), general-purpose type, prompt filled in from this
    template (use the absolute path of `$SKILL`):
 
-   > Draw the visual for a grill-with-ui design interview. Read `$SKILL/visual-brief.md`
+   > Draw the visual for a planorama design interview. Read `$SKILL/visual-brief.md`
    > first and follow it exactly. Session folder: `<session>`. Project root: `<project>`.
    > Kind: **prototype** | **diagram**.
    > Context: **change to an existing app**, landing in `<route, page, or component>`;
@@ -450,8 +451,10 @@ starting another. Never start `serve` as a harness background task or with a she
 can hold your turn so `wait` never runs. Verify it with `url` as in Start. If the harness
 terminates detached children, keep `serve` in a harness-managed running shell session that
 lets you continue calling tools while it runs, and verify `url` again. A live page confirms
-the server is running, **not** that the agent is listening. See [Use](README.md#use) for the
-page's listener warning and `listenerOf` in `server.mjs` for its heartbeat grace period.
+the server is running, **not** that the agent is listening. The page shows a "No agent is
+listening" warning with a hollow amber dot when the server's `/listener` endpoint reports no
+recent sign of life (a `wait` heartbeat or a patch within the last 30 s, or a `serve` whose
+stdout the harness reads).
 Keep the gap between waits short.
 
 Keep this loop active in the current agent turn:

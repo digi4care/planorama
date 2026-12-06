@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "ignoreDependencies": [
+    "fallow",
+    "@playwright/test"
+  ],
+  "entry": ["design/record-demo.mjs", "skill/server.mjs"],
+  "ignorePatterns": ["docs/planorama-website/**"]
+}

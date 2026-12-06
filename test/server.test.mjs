@@ -3,14 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { chmodSync, closeSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { Agent, request } from "node:http";
 import { connect, createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SERVER = join(here, "..", "server.mjs");
+const SERVER = join(here, "..", "skill", "server.mjs");
 const home = mkdtempSync(join(tmpdir(), "grill-home-"));
 const env = { ...process.env, GRILL_HOME: home };
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
@@ -69,8 +69,10 @@ test("serve: ready line + server.json, page, state, send appends the same line i
   assert.equal(s.ready.session, session);
   assert.equal(JSON.parse(readFileSync(join(session, "server.json"), "utf8")).url, s.ready.url);
 
-  const html = await (await fetch(s.ready.url)).text();
-  assert.match(html, /<textarea/);
+  const page = await fetch(s.ready.url);
+  assert.equal(page.headers.get("content-type"), "text/html; charset=utf-8");
+  const html = await page.text();
+  assert.match(html, /<h1 id="topic">grill<\/h1>/);
   const state = await (await fetch(s.ready.url + "state")).json();
   assert.equal(state.topic, "Fonts");
 
@@ -94,10 +96,21 @@ test("serve: ready line + server.json, page, state, send appends the same line i
   assert.equal(readFileSync(join(session, "events.jsonl"), "utf8").trim().split("\n").length, 1);
 
   await s.stop();
+  writeFileSync(
+    join(session, "events.jsonl"),
+    JSON.stringify({
+      type: "send",
+      seq: 7,
+      session,
+      at: new Date().toISOString(),
+      actions: [{ q: "q1", type: "thread", text: "prior event" }],
+    }) + "\n",
+    { flag: "a" }
+  );
   const s2 = await startServe(session); t.after(s2.stop);
   const r2 = await post(s2.ready.url, { actions: [{ q: "q1", type: "thread", text: "why not C?" }] });
-  assert.deepEqual(await r2.json(), { ok: true, seq: 2 });
-  assert.equal(JSON.parse(await s2.out.nth(2)).seq, 2);
+  assert.deepEqual(await r2.json(), { ok: true, seq: 8 });
+  assert.equal(JSON.parse(await s2.out.nth(2)).seq, 8);
 });
 
 test("serve: /send rejects a mismatched Origin, allows same-origin and no-Origin requests", async (t) => {
@@ -186,18 +199,19 @@ test("serve: /visual serves the session's visual.html (no-store), 404 JSON when 
   writeFileSync(join(session, "visual.html"), html);
   const hit = await fetch(s.ready.url + "visual?v=1");
   assert.equal(hit.status, 200);
-  assert.match(hit.headers.get("content-type"), /^text\/html/);
+  assert.equal(hit.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(hit.headers.get("cache-control"), "no-store");
   assert.equal(await hit.text(), html);
 });
 
 // A raw request: fetch cannot set Host (it is a forbidden header), which is exactly what a
 // DNS-rebinding page controls, so these go through node:http.
-function raw(url, { method = "GET", path = "/", host, headers = {}, body } = {}) {
+function raw(url, { method = "GET", path = "/", host, headers = {}, body, agent } = {}) {
   const u = new URL(url);
   return new Promise((resolve, reject) => {
-    const req = request({ hostname: u.hostname, port: u.port, method, path, setHost: host === undefined, headers: { ...(host === undefined ? {} : { host }), ...headers } }, (res) => {
-      let b = ""; res.setEncoding("utf8"); res.on("data", (c) => { b += c; }); res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: b }));
+    const req = request({ hostname: u.hostname, port: u.port, method, path, agent, setHost: host === undefined, headers: { ...(host === undefined ? {} : { host }), ...headers } }, (res) => {
+      const socket = res.socket;
+      let b = ""; res.setEncoding("utf8"); res.on("data", (c) => { b += c; }); res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: b, socket }));
     });
     req.on("error", reject);
     req.end(body);
@@ -226,6 +240,32 @@ test("serve: every route answers only requests addressed to this server's own lo
       assert.doesNotMatch(res.body, /private plan|Fonts/);
     }
   }
+  const oversized = JSON.stringify({ actions: [{ q: "q1", type: "thread", text: "x".repeat(1024 * 1024) }] });
+  const rejectedHost = await raw(s.ready.url, {
+    method: "POST",
+    path: "/send",
+    host: `attacker.example:${port}`,
+    body: oversized,
+    headers: {
+      "content-type": "application/json",
+      "content-length": Buffer.byteLength(oversized),
+      origin: "https://evil.example",
+    },
+  });
+  assert.equal(rejectedHost.status, 403, "Host is checked before Origin and body size");
+  assert.deepEqual(JSON.parse(rejectedHost.body), { error: "unrecognized Host header" });
+  const rejectedOrigin = await raw(s.ready.url, {
+    method: "POST",
+    path: "/send",
+    body: oversized,
+    headers: {
+      "content-type": "application/json",
+      "content-length": Buffer.byteLength(oversized),
+      origin: "https://evil.example",
+    },
+  });
+  assert.equal(rejectedOrigin.status, 403, "Origin is checked before body size");
+  assert.deepEqual(JSON.parse(rejectedOrigin.body), { error: "cross-origin request rejected" });
   assert.equal(readFileSync(join(session, "events.jsonl"), "utf8"), "", "no refused send landed");
   assert.equal(s.out.lines.length, 1, "and none printed");
   assert.equal(await themeNow(), themeBefore, "a refused /theme changed nothing");
@@ -254,14 +294,25 @@ test("serve: /visual carries a sandbox CSP so it never runs with the grill's ori
   assert.equal(page.headers.get("content-security-policy"), null, "the page itself is not sandboxed");
 });
 
-test("serve: a request body over 1 MB is refused with 413 and nothing lands; a large real send still works", async (t) => {
+test("serve: an oversized body gets 413, drains for keep-alive, and destroys incomplete sockets after 2 seconds", async (t) => {
   const { session } = newSession(tmp("grill-big-"));
   const s = await startServe(session); t.after(s.stop);
   const big = JSON.stringify({ actions: [{ q: "q1", type: "thread", text: "x".repeat(1024 * 1024) }] });
+  const keepAlive = new Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => keepAlive.destroy());
 
-  const declared = await raw(s.ready.url, { method: "POST", path: "/send", body: big, headers: { "content-type": "application/json", "content-length": Buffer.byteLength(big) } });
-  assert.equal(declared.status, 413, "an oversize Content-Length is refused before the body is read");
+  const declared = await raw(s.ready.url, {
+    method: "POST",
+    path: "/send",
+    body: big,
+    agent: keepAlive,
+    headers: { "content-type": "application/json", "content-length": Buffer.byteLength(big) },
+  });
+  assert.equal(declared.status, 413, "an oversize Content-Length is refused");
   assert.deepEqual(JSON.parse(declared.body), { error: "request body too large (limit 1 MB)" });
+  const afterDrain = await raw(s.ready.url, { path: "/state", agent: keepAlive });
+  assert.equal(afterDrain.status, 200);
+  assert.strictEqual(afterDrain.socket, declared.socket, "the body was drained and the keep-alive socket was reused");
 
   // Chunked: no Content-Length, so the cap has to hold while the body streams in.
   const chunked = await new Promise((resolve, reject) => {
@@ -270,13 +321,41 @@ test("serve: a request body over 1 MB is refused with 413 and nothing lands; a l
       let b = ""; res.setEncoding("utf8"); res.on("data", (c) => { b += c; }); res.on("end", () => resolve({ status: res.statusCode, body: b }));
     });
     req.on("error", () => {}); // the server may close the socket while the rest is still being written
-    req.on("close", () => setTimeout(() => reject(new Error("no response to a chunked oversize body")), 2000).unref());
     const chunk = "x".repeat(64 * 1024);
     let sent = 0;
     const pump = () => { while (sent < 4 * 1024 * 1024) { sent += chunk.length; if (!req.write(chunk)) return req.once("drain", pump); } req.end(); };
     req.write('{"actions":[{"q":"q1","type":"thread","text":"'); pump();
   });
   assert.equal(chunked.status, 413, "a streamed body is cut off at the cap");
+  assert.deepEqual(JSON.parse(chunked.body), { error: "request body too large (limit 1 MB)" });
+
+  const incomplete = await new Promise((resolve, reject) => {
+    const u = new URL(s.ready.url);
+    let responseEndedAt, socketClosedAt, status, responseBody = "";
+    let req;
+    const timeout = setTimeout(() => {
+      req.destroy();
+      reject(new Error("incomplete oversized request socket was not destroyed within 4 seconds"));
+    }, 4000);
+    const finish = () => {
+      if (responseEndedAt !== undefined && socketClosedAt !== undefined) {
+        clearTimeout(timeout);
+        resolve({ status, body: responseBody, closeDelay: socketClosedAt - responseEndedAt });
+      }
+    };
+    req = request({ hostname: u.hostname, port: u.port, method: "POST", path: "/send", headers: { "content-type": "application/json", "transfer-encoding": "chunked" } }, (res) => {
+      status = res.statusCode;
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => { responseBody += chunk; });
+      res.on("end", () => { responseEndedAt = Date.now(); finish(); });
+    });
+    req.on("socket", (socket) => socket.once("close", () => { socketClosedAt = Date.now(); finish(); }));
+    req.on("error", () => {});
+    req.write("x".repeat(1024 * 1024 + 1));
+  });
+  assert.equal(incomplete.status, 413);
+  assert.deepEqual(JSON.parse(incomplete.body), { error: "request body too large (limit 1 MB)" });
+  assert.ok(incomplete.closeDelay >= 1700 && incomplete.closeDelay < 3500, `socket closed after ${incomplete.closeDelay}ms`);
 
   const themeBig = await raw(s.ready.url, { method: "POST", path: "/theme", body: JSON.stringify({ theme: "dark", pad: "x".repeat(1024 * 1024) }), headers: { "content-type": "application/json" } });
   assert.equal(themeBig.status, 413, "/theme has the same cap");
@@ -458,6 +537,32 @@ test("listener: a serve whose output is piped to a reader (a Monitor) is itself 
   const l = await listener(s.ready.url);
   assert.equal(l.listening, true);
   assert.equal(l.via, "serve");
+});
+test("listener: explicit --monitor marks serve live even when stdout is a file", async (t) => {
+  const { session } = newSession(tmp("grill-lm-explicit-"));
+  quiet(session);
+  const log = join(tmp("grill-monitor-log-"), "serve.log");
+  const fd = openSync(log, "w");
+  const child = spawn(process.execPath, [SERVER, "serve", "--session", session, "--monitor"], { env, stdio: ["ignore", fd, "inherit"] });
+  closeSync(fd);
+  t.after(() => { if (child.exitCode === null) child.kill(); });
+  let ready = null;
+  for (let i = 0; i < 100 && !ready; i++) {
+    try { ready = JSON.parse(readFileSync(log, "utf8").trim().split("\n")[0]); } catch { /* wait for ready */ }
+    if (!ready) await sleep(50);
+  }
+  assert.ok(ready, "server should print its ready line");
+  const l = await listener(ready.url);
+  assert.equal(l.listening, true);
+  assert.equal(l.via, "serve");
+});
+
+test("serve: --monitor cannot be combined with --detach", () => {
+  const session = newSession(tmp("grill-monitor-detach-")).session;
+  const r = spawnSync(process.execPath, [SERVER, "serve", "--session", session, "--monitor", "--detach"], { env, encoding: "utf8" });
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, "");
+  assert.equal(r.stderr, "grill: --monitor cannot be combined with --detach\n");
 });
 
 test("serve: reuses the last port from server.json, falls back to ephemeral when it is taken; --port wins", async (t) => {
@@ -1106,6 +1211,20 @@ test("serve --lan: ready and server.json carry a tokenized LAN URL; the LAN orig
   const lanBase = s.ready.lanUrl.replace(/\/\?t=.*$/, "/");
   const lan = (p, tok = token) => lanBase + p + (tok ? `?t=${tok}` : "");
   const lanOrigin = new URL(s.ready.lanUrl).origin;
+  const oversized = JSON.stringify({ actions: [{ q: "q1", type: "thread", text: "x".repeat(1024 * 1024) }] });
+  const tokenBeforeOrigin = await raw(lanBase, {
+    method: "POST",
+    path: "/send",
+    body: oversized,
+    headers: {
+      "content-type": "application/json",
+      "content-length": Buffer.byteLength(oversized),
+      origin: "https://evil.example",
+    },
+  });
+  assert.equal(tokenBeforeOrigin.status, 403);
+  assert.deepEqual(JSON.parse(tokenBeforeOrigin.body), { error: "missing or invalid LAN token" });
+
 
   assert.equal((await fetch(s.ready.url + "state")).status, 200, "localhost still serves without a token");
   assert.equal((await fetch(lan("state"))).status, 200, "the LAN URL serves with the token");
@@ -1215,7 +1334,7 @@ test("serve --open-command: the program runs with the live URL and the stdout pr
 // --open goes through the OS opener found on PATH (open / xdg-open), so these tests put a stub
 // opener (or none) first on PATH: no real browser ever opens. The server itself is run by absolute
 // path, so a PATH without node is fine.
-async function serveWithOpen(session, path, extra = ["--open"]) {
+async function serveWithOpen(session, path, extra = ["--open", "--port", "0"]) {
   const child = spawn(process.execPath, [SERVER, "serve", "--session", session, ...extra], { env: { ...env, PATH: path }, stdio: ["ignore", "pipe", "pipe"] });
   const out = lineReader(child.stdout);
   let err = ""; child.stderr.on("data", (d) => { err += d; });
