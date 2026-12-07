@@ -1,9 +1,20 @@
-<script>
+<script lang="ts">
   // The finish area of the footer: the idle Finish grill button, the confirming
   // yes/cancel pair, and the finishing spinner. The footer passes the show,
   // busy, and confirming flags, the gate pieces, and the three finish callbacks;
   // this component owns no state.
-  let { showFinish, finishing, confirming, finishDisabled, finishReady, finishTitle, onFinishAsk, onFinishNow, onFinishCancel } = $props();
+  interface Props {
+    showFinish: boolean;
+    finishing: boolean;
+    confirming: boolean;
+    finishDisabled: boolean;
+    finishReady: boolean;
+    finishTitle: string | undefined;
+    onFinishAsk: () => void;
+    onFinishNow: () => Promise<void>;
+    onFinishCancel: () => void;
+  }
+  let { showFinish, finishing, confirming, finishDisabled, finishReady, finishTitle, onFinishAsk, onFinishNow, onFinishCancel }: Props = $props();
 </script>
 
 <span id="finish-area">

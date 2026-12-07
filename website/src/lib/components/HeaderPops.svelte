@@ -1,15 +1,22 @@
-<script>
+<script lang="ts">
   import { onMount } from "svelte";
   import { md } from "#lib/markdown.js";
 
+  import type { Term } from "#lib/grill-types.js";
   // The Levels and Terms popovers of the page header, with their toggle buttons.
   // The header passes the levelled flag and the terms list; this component owns
   // the mutually exclusive open flags and the outside-click close, exactly as the
   // monolithic header did.
-  let { levelled, terms, sPresent } = $props();
+  interface Props {
+    levelled: boolean;
+    terms: Term[];
+    sPresent: boolean;
+  }
+  let { levelled, terms, sPresent }: Props = $props();
 
   // Terms and levels popovers: mutually exclusive, closed by an outside click (see onMount).
-  let termsOpen = $state(false), levelsOpen = $state(false);
+  let termsOpen = $state(false);
+  let levelsOpen = $state(false);
 
   // The old renderHeader dropped the open flag when the levels disappeared.
   $effect(() => { if (!levelled) levelsOpen = false; });
@@ -17,9 +24,11 @@
   onMount(() => {
     // Close the popovers on a click anywhere outside them or their toggle buttons. The ids stay
     // in this component's markup, so the document-level query is unchanged from the old page.
-    const onDocClick = (e) => {
-      if (!e.target.closest("#terms") && !e.target.closest("#terms-toggle")) termsOpen = false;
-      if (!e.target.closest("#levels") && !e.target.closest("#levels-toggle")) levelsOpen = false;
+    const onDocClick = (e: MouseEvent): void => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest("#terms") && !target.closest("#terms-toggle")) termsOpen = false;
+      if (!target.closest("#levels") && !target.closest("#levels-toggle")) levelsOpen = false;
     };
     document.addEventListener("click", onDocClick);
     return () => document.removeEventListener("click", onDocClick);

@@ -1,13 +1,22 @@
-<script>
+<script lang="ts">
   import { md } from "#lib/markdown.js";
   import { timeOf } from "#lib/grill-view.js";
 
+  import type { ThreadAction, ThreadMessage } from "#lib/grill-types.js";
   // The message rows shared by the discussion and feedback panels: the recorded
   // thread, its in-flight copies, and the staged rows with a remove button each.
   // The panel passes the three lists, its locked flag, which data attribute the
   // remove buttons carry ("rm" for a discussion thread keyed by question, "rmf"
   // for visual feedback), and a remove callback taking the staged row index.
-  let { thread, pendThread, stagedThread, locked, rmAttr, onRemove } = $props();
+  interface Props {
+    thread: ThreadMessage[];
+    pendThread: ThreadAction[];
+    stagedThread: string[];
+    locked: boolean;
+    rmAttr: "rm" | "rmf";
+    onRemove: (index: number) => void;
+  }
+  let { thread, pendThread, stagedThread, locked, rmAttr, onRemove }: Props = $props();
 </script>
 
 {#each thread as m}

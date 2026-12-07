@@ -1,13 +1,24 @@
-<script>
+<script lang="ts">
   import { visualKind } from "#lib/grill-view.js";
   import ThreadMessages from "#lib/components/ThreadMessages.svelte";
   import { threadScroll } from "#lib/threadScroll.svelte.js";
+  import type { Draft, VisualFeedbackAction, VisualState } from "#lib/grill-types.js";
 
   // Visual-feedback aside for the visualize view: the visual's message thread
   // (recorded, in-flight, staged feedback) and the compose box. The page passes
   // the visual, the draft, and callbacks for the mutations; this component owns
   // the message list element and its scroll-follow effect.
-  let { v, draft, vfeedback, pendFeedback, locked, onRemoveFeedback, onFeedbackInput, onStageFeedback } = $props();
+  interface Props {
+    v: VisualState;
+    draft: Draft;
+    vfeedback: string[];
+    pendFeedback: VisualFeedbackAction[];
+    locked: boolean;
+    onRemoveFeedback: (index: number) => void;
+    onFeedbackInput: (value: string) => void;
+    onStageFeedback: (text: string) => void;
+  }
+  let { v, draft, vfeedback, pendFeedback, locked, onRemoveFeedback, onFeedbackInput, onStageFeedback }: Props = $props();
 
   // The bottom-follow scroll behavior (shared with the discussion panel) lives in
   // threadScroll; the feedback thread is a single stream, so its key is constant.
@@ -24,5 +35,5 @@
   {/if}
 </div>
 {#if !locked}
-  <div class="compose"><textarea id="feedback-in" placeholder="Feedback on the visual…" value={draft.thread || ""} oninput={(e) => { onFeedbackInput(e.target.value); }}></textarea><button id="stage-feedback" type="button" title="Stage feedback (⌘↩)" onclick={() => { const t = (draft.thread || "").trim(); if (t) onStageFeedback(t); }}>Add feedback</button></div>
+  <div class="compose"><textarea id="feedback-in" placeholder="Feedback on the visual…" value={draft.thread || ""} oninput={(e) => { onFeedbackInput(e.currentTarget.value); }}></textarea><button id="stage-feedback" type="button" title="Stage feedback (⌘↩)" onclick={() => { const t = (draft.thread || "").trim(); if (t) onStageFeedback(t); }}>Add feedback</button></div>
 {/if}
