@@ -1,5 +1,5 @@
 import { B as server_api_unavailable } from "./server-errors.js";
-// node_modules/.pnpm/@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.2_@voidzero-dev+vite-plus-core@8.4_da1efa4aa739e9e644a49e6c66692631/node_modules/@sveltejs/kit/src/utils/functions.js
+// node_modules/.pnpm/@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.3_@voidzero-dev+vite-plus-core@8.4_b6b3e60d22160fe2807cbcbd8978dd52/node_modules/@sveltejs/kit/src/utils/functions.js
 function noop() {}
 /**
 * @template T
