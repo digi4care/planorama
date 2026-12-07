@@ -2258,17 +2258,25 @@ else {
   const lanBrowser = await chromium.launch({
     args: [`--host-resolver-rules=MAP grill-e2e.local ${lanIp.address}`],
   });
+  let lp;
   try {
     const lanReady = JSON.parse(await lnth(1));
     const lan = new URL(lanReady.lanUrl);
     const token = lan.searchParams.get("t");
     const dotLocal = `http://grill-e2e.local:${lan.port}/?t=${token}`;
-    const lp = await lanBrowser.newPage({ viewport: { width: 1440, height: 900 } });
+    lp = await lanBrowser.newPage({ viewport: { width: 1440, height: 900 } });
     const seen = [];
     const refused = [];
-    lp.on("request", (r) => {
-      if (r.url().startsWith(`http://grill-e2e.local:${lan.port}/`))
-        seen.push({ url: r.url(), headers: r.allHeaders() });
+    const requestCaptureErrors = [];
+    lp.on("request", async (r) => {
+      const url = r.url();
+      if (url.startsWith(`http://grill-e2e.local:${lan.port}/`)) {
+        try {
+          seen.push({ url, headers: await r.allHeaders() });
+        } catch (error) {
+          requestCaptureErrors.push(error);
+        }
+      }
     });
     lp.on("response", (r) => {
       if (r.status() === 403) refused.push(new URL(r.url()).pathname);
@@ -2303,9 +2311,9 @@ else {
       JSON.stringify(lanSend.actions),
     );
     await lp.waitForTimeout(1500); // at least one more /state poll after the send
-    const captured = await Promise.all(
-      seen.map(async ({ url, headers }) => ({ url, headers: await headers })),
-    );
+    await lp.removeAllListeners("request", { behavior: "wait" });
+    if (requestCaptureErrors.length) throw requestCaptureErrors[0];
+    const captured = seen;
     const paths = new Set(captured.map(({ url }) => new URL(url).pathname));
     check(
       "lan: the page requested /, /state, /theme, /send and /visual",
@@ -2324,6 +2332,7 @@ else {
     );
     check("lan: no request was refused", refused.length === 0, [...new Set(refused)].join(" "));
   } finally {
+    if (lp) await lp.removeAllListeners("request", { behavior: "wait" });
     await lanBrowser.close();
     await new Promise((res) => {
       if (lanSrv.exitCode !== null) return res();
