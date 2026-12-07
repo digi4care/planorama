@@ -7,6 +7,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
+import { runFinishLoadingRegression } from "./finish-loading.e2e.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_PKG ? pathToFileURL(process.env.PLAYWRIGHT_PKG) : "@playwright/test");
 const here = dirname(fileURLToPath(import.meta.url));
@@ -35,10 +36,10 @@ const fixture = () => ({
       round: 1,
       deps: [],
       title: "Root question",
-      body: "Answered earlier. Retries go through `retry_queue`; see [the guide](https://example.com/guide), not [the visual](/visual) or [elsewhere](//evil.example).",
+      body: "Answered earlier. Retries go through `retry_queue`; **Bold text** and *italic text* render. See [the guide](https://example.com/guide), not [the visual](/visual) or [elsewhere](//evil.example). Literal <b>HTML</b> stays text.",
       options: [
-        { k: "A", text: "First" },
-        { k: "B", text: "Second" },
+        { k: "A", text: "**First**" },
+        { k: "B", text: "Second <b>option HTML</b>" },
       ],
       rec: { option: "A", why: "Because." },
       status: "answered",
@@ -189,6 +190,13 @@ let s,
   multiEv = { seq: 0 },
   typedFin = { seq: 0 };
 try {
+  const finishFixture = fixture();
+  await runFinishLoadingRegression({
+    page,
+    url,
+    snapshot: { ...finishFixture, questions: [finishFixture.questions[0]] },
+    check,
+  });
   await page.goto(url);
   await page.locator(".item").first().waitFor();
   // An old session (no axes, no levels, no ratings) renders as it always did.
@@ -217,6 +225,13 @@ try {
     !(await page.locator(".crumb").textContent()).includes("durable"),
   );
   await page.locator('.item[data-q="q3"]').click();
+  const q3Button = page.getByRole("button", { name: /Current open question/ });
+  const q4Heading = page.getByRole("heading", { name: "Free-text question", level: 2 });
+  await q3Button.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  check("Space selects the free-text question visibly", await q4Heading.isVisible());
+  await q3Button.click();
   if (!process.argv.includes("--importance-only")) {
     check(
       "default selection = first open question in the current round",
@@ -303,9 +318,28 @@ try {
       "click collapses back to one line",
       (await page.locator("#intent.show.clamped").count()) === 1,
     );
+    const intentButton = page.getByRole("button", { name: long.intent });
+    const collapsedHeight = await intentButton.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    await intentButton.focus();
+    assert.equal(
+      await intentButton.evaluate((element) => element === document.activeElement),
+      true,
+      "intent button should be focused before Enter",
+    );
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      (height) => document.getElementById("intent").getBoundingClientRect().height > height,
+      collapsedHeight,
+    );
+    check(
+      "Enter expands the focused intent visibly",
+      (await intentButton.evaluate((element) => element.getBoundingClientRect().height)) >
+        collapsedHeight,
+    );
     writeState(fixture());
     await page.waitForFunction(() => !document.getElementById("intent").classList.contains("show"));
-
     await page.locator("#terms-toggle").click();
     check(
       "terms panel shows the term and its avoid list",
@@ -374,7 +408,7 @@ try {
       cr.ok,
       cr.extra,
     );
-    // inline markdown (issue #9): code spans read in both themes, only absolute http(s) links render
+    // Markdown (issue #9): page rendering formats emphasis/links, while escaping input HTML.
     cr = await readable(
       [".card .body code", "color"],
       [".card .body code", "backgroundColor"],
@@ -385,9 +419,19 @@ try {
       (await page.locator(".card .body code").count()) === 1 && cr.ok,
       cr.extra,
     );
-    const mdLinks = await page
-      .locator(".card .body a")
-      .evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.target, a.rel]));
+    check(
+      "markdown: body emphasis renders as semantic elements",
+      (await page.locator(".card .body strong").textContent()) === "Bold text" &&
+        (await page.locator(".card .body em").textContent()) === "italic text",
+    );
+    check(
+      "markdown: option emphasis renders as a semantic element",
+      (await page.locator('.card .opt[data-opt="A"] strong').textContent()) === "First",
+    );
+    const body = page.locator(".card .body");
+    const mdLinks = await body.locator("a").evaluateAll((as) =>
+      as.map((a) => [a.getAttribute("href"), a.target, a.rel]),
+    );
     check(
       "markdown: only the absolute https link renders, opening a new tab",
       JSON.stringify(mdLinks) ===
@@ -396,13 +440,32 @@ try {
     );
     check(
       "markdown: relative and protocol-relative links stay plain text",
-      (await page.locator(".card .body").textContent()).includes(
-        "[the visual](/visual) or [elsewhere](//evil.example)",
-      ),
+      (await body.textContent()).includes("[the visual](/visual) or [elsewhere](//evil.example)"),
+    );
+    check(
+      "markdown: untrusted body HTML stays text",
+      (await body.locator("b").count()) === 0 &&
+        (await body.textContent()).includes("<b>HTML</b>"),
+    );
+    const htmlOption = page.locator('.card .opt[data-opt="B"]');
+    check(
+      "markdown: untrusted option HTML stays text",
+      (await htmlOption.locator("b").count()) === 0 &&
+        (await htmlOption.textContent()).includes("<b>option HTML</b>"),
     );
     await page.locator(".item", { hasText: "Q3" }).click();
 
     await page.locator(".opt.rec").click();
+    await page.waitForFunction(() => {
+      const option = document.querySelector(".opt:not(.staged)");
+      const why = document.querySelector(".why");
+      return (
+        option &&
+        why &&
+        Number(getComputedStyle(option).opacity) < 0.6 &&
+        Number(getComputedStyle(why).opacity) < 0.6
+      );
+    });
     check(
       "staging an option dims the rest of the card, the picked box stays full",
       (await page.locator(".card.picked").count()) === 1 &&
@@ -526,8 +589,48 @@ try {
         (await page.locator("#send").isEnabled()),
     );
 
+    // A changed /state response rebuilds the discussion composer. Typing at its middle caret
+    // verifies the normal polling path preserved the active draft, focus, and selection.
+    await page.locator('.item[data-q="q3"]').click();
+    const composer = page.locator("#thread-in");
+    const draft = "discussion draft stays in place";
+    const originalDraft = await composer.inputValue();
+    const caret = Math.floor(draft.length / 2);
+    await composer.fill(draft);
+    await composer.evaluate((el, position) => el.setSelectionRange(position, position), caret);
+    const originalHandled = s0.agent.handled;
+    s0.agent = { ...s0.agent, handled: 2 };
+    writeState(s0);
+    await page.waitForFunction(
+      () => document.getElementById("agent-status").textContent.includes("handled #2"),
+      null,
+      { timeout: 5000 },
+    );
+    const focusKept =
+      (await composer.isVisible()) &&
+      (await composer.isEnabled()) &&
+      (await composer.inputValue()) === draft &&
+      (await page.evaluate(() => document.activeElement?.id === "thread-in"));
+    await page.keyboard.type("!");
+    const expectedDraft = `${draft.slice(0, caret)}!${draft.slice(caret)}`;
+    check(
+      "discussion composer keeps focus and middle caret through an unrelated state poll",
+      focusKept && (await composer.inputValue()) === expectedDraft,
+      JSON.stringify({ focusKept, actual: await composer.inputValue(), expected: expectedDraft }),
+    );
+    if (s0.agent.handled !== originalHandled) {
+      s0.agent = { ...s0.agent, handled: originalHandled };
+      writeState(s0);
+      await page.waitForFunction(
+        (handled) =>
+          document.getElementById("agent-status").textContent.includes(`handled #${handled}`),
+        originalHandled,
+        { timeout: 5000 },
+      );
+    }
+    await composer.fill(originalDraft);
     // deps link navigation + answered card + reopen
-    await page.locator(".crumb a[data-go='q1']").click();
+    await page.locator(".crumb button[data-go='q1']").click();
     check(
       "deps link navigates to q1",
       (await page.locator(".item.selected .id").textContent()) === "Q1",
@@ -598,9 +701,26 @@ try {
         (await page.locator("#subagent-info").getAttribute("aria-label")) ===
           "Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.",
     );
-    await page.locator("#subagent-info").focus();
+    const subagentInfo = page.getByRole("button", {
+      name: "Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.",
+      exact: true,
+    });
+    check("the info bubble has its accessible button name", (await subagentInfo.count()) === 1);
+    await page.locator("#use-subagent").focus();
+    await page.keyboard.press("Tab");
+    check(
+      "keyboard focus reveals the info bubble tooltip",
+      await subagentInfo.evaluate((element) => {
+        const tooltip = getComputedStyle(element, "::after");
+        return (
+          element === document.activeElement &&
+          tooltip.display === "block" &&
+          tooltip.content === `"${element.getAttribute("data-tip")}"`
+        );
+      }),
+    );
     await capture("subagent-default-tooltip.png");
-    await page.locator("#subagent-info").blur();
+    await subagentInfo.blur();
 
     // Discussion scroll, first on a panel that cannot scroll at all: nothing there is "at the
     // bottom", so long content arriving is read from its first line. The pros and cons table is
@@ -668,8 +788,8 @@ try {
     );
 
     // Then on one that does scroll: the panel is rebuilt on every render, so it used to snap back
-    // to the top of a long thread on each send. q1 is answered with nothing staged on it, so its
-    // thread can be watched across the send that ships q3's and q4's staging.
+    // to the top of a long thread on each send. A keyboard-staged q1 note joins q3's and q4's
+    // staging so the thread can be watched across the send.
     s0.questions[0].thread = s0.questions[0].thread.concat(
       Array.from({ length: 22 }, (_, i) => ({
         who: i % 2 ? "agent" : "user",
@@ -685,10 +805,20 @@ try {
       { timeout: 5000 },
     );
     check("a long thread overflows the discussion panel", (await scrollPos()).room > 200);
+    const keyboardDraft = "Keyboard shortcut sends this note";
+    await page.locator("#thread-in").fill(keyboardDraft);
+    await page.locator("#thread-in").press("Meta+Enter");
+    check(
+      "cmd+enter stages a discussion message and leaves the composer empty and focused",
+      (await page.locator("aside .msg.staged").count()) === 1 &&
+        (await page.locator("aside .msg.staged").textContent()).includes(keyboardDraft) &&
+        (await page.locator("#thread-in").inputValue()) === "" &&
+        (await page.locator("#thread-in").evaluate((el) => el === document.activeElement)) &&
+        (await page.locator("#send").textContent()) === "Send 4 to Agent",
+    );
     await msgs.evaluate((el) => (el.scrollTop = el.scrollHeight));
     const wasAtBottom = await scrollPos();
-
-    await page.locator("#send").click();
+    await page.locator("#thread-in").press("Meta+Enter");
     await page.waitForFunction(() =>
       document.getElementById("staged-list").textContent.includes("Sent #2"),
     );
@@ -706,7 +836,7 @@ try {
     });
     writeState(s0);
     await page.waitForFunction(
-      () => document.querySelectorAll("aside .msgs .msg").length === 25,
+      () => document.querySelectorAll("aside .msgs .msg").length === 26,
       null,
       { timeout: 5000 },
     );
@@ -726,8 +856,8 @@ try {
 
     const ev = JSON.parse(await srv.nth(3));
     check(
-      "events.jsonl line has 3 actions",
-      ev.seq === 2 && ev.actions.length === 3,
+      "events.jsonl line has 4 actions",
+      ev.seq === 2 && ev.actions.length === 4,
       JSON.stringify(ev.actions),
     );
     const kinds = ev.actions
@@ -735,8 +865,14 @@ try {
       .sort();
     check(
       "action shapes",
-      JSON.stringify(kinds) === JSON.stringify(["q3:answer:accept:B", "q3:thread", "q4:defer"]),
+      JSON.stringify(kinds) ===
+        JSON.stringify(["q1:thread", "q3:answer:accept:B", "q3:thread", "q4:defer"]),
       JSON.stringify(kinds),
+    );
+    check(
+      "keyboard shortcut send persists its discussion message",
+      ev.actions.some((a) => a.q === "q1" && a.type === "thread" && a.text === keyboardDraft),
+      JSON.stringify(ev.actions),
     );
     check(
       "staging cleared after send",
@@ -754,28 +890,27 @@ try {
         [srv.lines[1], srv.lines[2]].join("|"),
     );
 
-    // pending indicators: the sent-but-unhandled work stays visible until the agent records it
     check(
-      "sidebar shows pending marks for the sent questions, not 'open'",
+      "sidebar shows pending marks for the sent answer and defer, not 'open'",
       (await page.locator(".item", { hasText: "Q3" }).locator(".mark.pending .spin").count()) ===
         1 &&
         (await page.locator(".item", { hasText: "Q4" }).locator(".mark.pending .spin").count()) ===
-          1 &&
-        (await page.locator(".item", { hasText: "Q1" }).locator(".mark.pending").count()) === 0,
+          1,
     );
     check(
       "pending defer shown on the q4 card",
       (await page.locator(".pending-line").textContent()).includes("defer"),
     );
-    await page.locator(".item", { hasText: "Q3" }).click();
-    check(
-      "pending answer shown on the sent option with a spinner",
-      (await page.locator(".opt.pending[data-opt='B'] .check .spin").count()) === 1,
-    );
+    await page.locator(".item", { hasText: "Q1" }).click();
     check(
       "pending thread message shown as sending",
       (await page.locator("aside .msg.pending").count()) === 1 &&
         (await page.locator("aside .msg.pending .who").textContent()).includes("sending"),
+    );
+    await page.locator(".item", { hasText: "Q3" }).click();
+    check(
+      "pending answer shown on the sent option with a spinner",
+      (await page.locator(".opt.pending[data-opt='B'] .check .spin").count()) === 1,
     );
     check(
       "footer sent note carries a spinner",
@@ -1769,12 +1904,15 @@ try {
   check(
     "chips: the chip row sits under the option's text, after it",
     await page.locator('.opt[data-opt="B"]').evaluate((el) => {
+      const tag = el.querySelector(".tag");
       const c = el.querySelector(".chips");
+      if (!tag || !c) return false;
+      const range = document.createRange();
+      range.setStartAfter(tag);
+      range.setEndBefore(c);
       return (
-        !!c &&
-        c.previousSibling &&
-        c.previousSibling.textContent.includes("Merge paragraphs") &&
-        c.getBoundingClientRect().top > el.querySelector(".tag").getBoundingClientRect().bottom
+        range.toString().includes("Merge paragraphs") &&
+        c.getBoundingClientRect().top > range.getBoundingClientRect().bottom
       );
     }),
   );

@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 import { esc, md } from "../website/src/lib/markdown.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const pageSource = fs.readFileSync(path.join(here, "..", "website", "src", "routes", "+page.svelte"), "utf8");
 
 const cases = [
   ["Use `code` here", "Use <code>code</code> here"],
@@ -53,10 +52,40 @@ const cases = [
   ["# Heading\n\n- item", "# Heading\n\n- item"],
 ];
 
-test("SvelteKit page imports and uses the shared Markdown renderer", () => {
-  assert.match(pageSource, /^  import \{ esc, md \} from "(?:#lib|\$lib)\/markdown\.js";$/m);
-  assert.match(pageSource, /\$\{md\(q\.body\)\}/);
-  assert.match(pageSource, /\$\{md\(o\.text\)\}/);
+// The page's extracted Svelte component tree renders Markdown only through the
+// shared renderer tested here, so no inline copy can drift from it.
+function svelteSources(dir) {
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    const p = path.join(dir, name);
+    if (fs.statSync(p).isDirectory()) out.push(...svelteSources(p));
+    else if (name.endsWith(".svelte")) out.push(fs.readFileSync(p, "utf8"));
+  }
+  return out;
+}
+const websiteSrc = path.join(here, "..", "website", "src");
+const pageTreeSvelte = [
+  ...svelteSources(path.join(websiteSrc, "routes")),
+  ...svelteSources(path.join(websiteSrc, "lib", "components")),
+];
+
+test("page component tree uses the shared Markdown renderer without an inline copy", () => {
+  const markdownConsumers = pageTreeSvelte.filter((src) => /\bmd\s*\(/.test(src));
+  assert.ok(markdownConsumers.length > 0, "a page component must render through md");
+  for (const src of markdownConsumers) {
+    assert.match(
+      src,
+      /^\s*import\s+\{\s*md\s*\}\s+from\s+["'](?:#lib|\$lib)\/markdown\.js["'];?\s*$/m,
+      "Markdown rendering must import the shared renderer",
+    );
+  }
+  for (const src of pageTreeSvelte) {
+    assert.doesNotMatch(
+      src,
+      /\bfunction\s+md\s*\(|\b(?:const|let|var)\s+md\s*=/,
+      "no inline Markdown renderer copy in the page component tree",
+    );
+  }
 });
 
 test("shared Markdown renderer preserves the former page parity cases", () => {
