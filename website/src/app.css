@@ -284,6 +284,11 @@ header.working #progress {
   font: italic 600 10px/1 var(--serif);
   cursor: help;
 }
+button.info {
+  padding: 0;
+  background: none;
+  appearance: none;
+}
 .info:hover,
 .info:focus {
   color: var(--ink);
@@ -574,12 +579,12 @@ body.visualize main {
   gap: 10px;
   color: var(--stage);
 }
-#visual-strip a {
+#visual-strip button {
   color: var(--ink-3);
   text-decoration: none;
   font-size: 13px;
 }
-#visual-strip a:hover {
+#visual-strip button:hover {
   color: var(--accent);
 }
 #visual-frame {
@@ -621,7 +626,20 @@ main {
   gap: 12px;
   flex-wrap: wrap;
 }
-.crumb a {
+.crumb button,
+.staged-line button,
+.links button,
+#visual-strip button,
+.msg .rm {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  white-space: normal;
+}
+.crumb button {
   text-decoration: none;
 }
 .crumb .upd {
@@ -899,7 +917,7 @@ main {
   font-size: 14px;
   color: var(--stage);
 }
-.staged-line a {
+.staged-line button {
   color: var(--ink-3);
   font-size: 12px;
   margin-left: 8px;
@@ -924,11 +942,11 @@ main {
   display: flex;
   gap: 14px;
 }
-.links a {
+.links button {
   color: var(--ink-3);
   text-decoration: none;
 }
-.links a:hover {
+.links button:hover {
   color: var(--accent);
 }
 textarea {
