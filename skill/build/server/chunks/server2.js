@@ -1,6 +1,6 @@
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/constants.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/constants.js
 var UNINITIALIZED = Symbol("uninitialized");
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/escaping.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/escaping.js
 var ATTR_REGEX = /[&"<]/g;
 var CONTENT_REGEX = /[&<]/g;
 /**
@@ -36,7 +36,7 @@ function clsx$1() {
 	for (var e, t, f = 0, n = "", o = arguments.length; f < o; f++) (e = arguments[f]) && (t = r(e)) && (n && (n += " "), n += t);
 	return n;
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/shared/utils.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/shared/utils.js
 var is_array = Array.isArray;
 Array.prototype.indexOf;
 Array.prototype.includes;
@@ -71,7 +71,7 @@ function deferred() {
 		reject
 	};
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/shared/attributes.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/shared/attributes.js
 /**
 * `<div translate={false}>` should be rendered as `<div translate="no">` and _not_
 * `<div translate="false">`, which is equivalent to `<div translate="yes">`. There
@@ -209,14 +209,14 @@ function to_style(value, styles) {
 	}
 	return value == null ? null : String(value);
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/client/constants.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/client/constants.js
 /** allow users to ignore aborted signal errors if `reason.name === 'StaleReactionError` */
 var STALE_REACTION = new class StaleReactionError extends Error {
 	name = "StaleReactionError";
 	message = "The reaction that called `getAbortSignal()` was re-run or destroyed";
 }();
 globalThis.document?.contentType;
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/shared/errors.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/shared/errors.js
 /**
 * `%name%(...)` can only be used during component initialisation
 * @param {string} name
@@ -225,7 +225,7 @@ globalThis.document?.contentType;
 function lifecycle_outside_component(name) {
 	throw new Error(`https://svelte.dev/e/lifecycle_outside_component`);
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/shared/context.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/shared/context.js
 /**
 * @typedef {{ p: Context | null, c: Map<unknown, unknown> | null }} Context
 */
@@ -247,11 +247,11 @@ function get_or_init_context_map(context, name) {
 	if (context === null) lifecycle_outside_component(name);
 	return context.c ??= new Map(get_parent_context(context) || void 0);
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/hydration.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/hydration.js
 var BLOCK_OPEN = `<!--[-->`;
 var BLOCK_CLOSE = `<!--]-->`;
 var EMPTY_COMMENT = `<!---->`;
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/utils.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/utils.js
 /**
 * Attributes that are boolean, i.e. they are present or not present.
 */
@@ -293,7 +293,7 @@ function is_boolean_attribute(name) {
 	return DOM_BOOLEAN_ATTRIBUTES.includes(name);
 }
 [...DOM_BOOLEAN_ATTRIBUTES];
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/errors.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/errors.js
 /**
 * The node API `AsyncLocalStorage` is not available, but is required to use async server rendering.
 * @returns {never}
@@ -339,7 +339,7 @@ function server_context_required() {
 	error.name = "Svelte error";
 	throw error;
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/context.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/context.js
 /** @import { SSRContext } from '#server' */
 /** @type {SSRContext | null} */
 var ssr_context = null;
@@ -369,7 +369,7 @@ function push(fn) {
 function pop() {
 	ssr_context = ssr_context.p;
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/warnings.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/warnings.js
 /**
 * A `hydratable` value with key `%key%` was created, but at least part of it was not used during the render.
 * 
@@ -381,7 +381,7 @@ function pop() {
 function unresolved_hydratable(key, stack) {
 	console.warn(`https://svelte.dev/e/unresolved_hydratable`);
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/render-context.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/render-context.js
 /** @import { AsyncLocalStorage } from 'node:async_hooks' */
 /** @import { RenderContext } from '#server' */
 /** @type {Promise<void> | null} */
@@ -436,7 +436,7 @@ function init_render_context() {
 function in_webcontainer() {
 	return !!globalThis.process?.versions?.webcontainer;
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/crypto.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/crypto.js
 var text_encoder;
 var crypto;
 /** @param {string} module_name */
@@ -1049,7 +1049,7 @@ function stringify_primitive(thing) {
 	if (type === "bigint") return thing + "n";
 	return str;
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/renderer.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/renderer.js
 /** @import { Component } from 'svelte' */
 /** @import { HydratableContext, SSRContext } from './types.js' */
 /** @import { Csp, RenderOutput, SyncRenderOutput, Sha256Source } from '../../server/public.js' */
@@ -1802,14 +1802,14 @@ var SSRState = class {
 		return controller.signal;
 	}
 };
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/blocks/html.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/blocks/html.js
 /**
 * @param {string} value
 */
 function html(value) {
 	return "<!---->" + String(value ?? "") + "<!---->";
 }
-// node_modules/.pnpm/svelte@5.59.2/node_modules/svelte/src/internal/server/index.js
+// node_modules/.pnpm/svelte@5.60.1/node_modules/svelte/src/internal/server/index.js
 var INVALID_ATTR_NAME_CHAR_REGEX = /[\s'">/=\u{FDD0}-\u{FDEF}\u{FFFE}\u{FFFF}\u{1FFFE}\u{1FFFF}\u{2FFFE}\u{2FFFF}\u{3FFFE}\u{3FFFF}\u{4FFFE}\u{4FFFF}\u{5FFFE}\u{5FFFF}\u{6FFFE}\u{6FFFF}\u{7FFFE}\u{7FFFF}\u{8FFFE}\u{8FFFF}\u{9FFFE}\u{9FFFF}\u{AFFFE}\u{AFFFF}\u{BFFFE}\u{BFFFF}\u{CFFFE}\u{CFFFF}\u{DFFFE}\u{DFFFF}\u{EFFFE}\u{EFFFF}\u{FFFFE}\u{FFFFF}\u{10FFFE}\u{10FFFF}]/u;
 /**
 * Only available on the server and when compiling with the `server` option.

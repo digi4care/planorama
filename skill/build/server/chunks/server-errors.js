@@ -1,4 +1,4 @@
-// node_modules/.pnpm/@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.2_@voidzero-dev+vite-plus-core@8.4_da1efa4aa739e9e644a49e6c66692631/node_modules/@sveltejs/kit/src/exports/internal/shared.js
+// node_modules/.pnpm/@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.3_@voidzero-dev+vite-plus-core@8.4_b6b3e60d22160fe2807cbcbd8978dd52/node_modules/@sveltejs/kit/src/exports/internal/shared.js
 /** @import { StandardSchemaV1 } from '@standard-schema/spec' */
 var HttpError = class {
 	/**
@@ -80,7 +80,7 @@ var ValidationError = class extends Error {
 		this.remote = remote;
 	}
 };
-// node_modules/.pnpm/@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.2_@voidzero-dev+vite-plus-core@8.4_da1efa4aa739e9e644a49e6c66692631/node_modules/@sveltejs/kit/src/messages/internal/server.js
+// node_modules/.pnpm/@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.3_@voidzero-dev+vite-plus-core@8.4_b6b3e60d22160fe2807cbcbd8978dd52/node_modules/@sveltejs/kit/src/messages/internal/server.js
 /**
 * @typedef {{ cause?: unknown; stackless?: boolean }} ServerThrowOptions
 */
@@ -112,7 +112,7 @@ function capture_error(fn) {
 		return error;
 	}
 }
-// node_modules/.pnpm/@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.2_@voidzero-dev+vite-plus-core@8.4_da1efa4aa739e9e644a49e6c66692631/node_modules/@sveltejs/kit/src/messages/server-errors.js
+// node_modules/.pnpm/@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.3_@voidzero-dev+vite-plus-core@8.4_b6b3e60d22160fe2807cbcbd8978dd52/node_modules/@sveltejs/kit/src/messages/server-errors.js
 /** @import { ServerThrowOptions } from './internal/server.js' */
 /**
 * Data returned from action inside `%id%` is not serializable: %message%

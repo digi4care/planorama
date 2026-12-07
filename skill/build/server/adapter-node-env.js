@@ -1,6 +1,6 @@
 import process from "node:process";
 import { env_prefix } from "../adapter-node.js";
-// node_modules/.pnpm/@sveltejs+adapter-node@6.0.6_@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.2_@vo_5ff70606f9fead36aa7d7fed582dd15c/node_modules/@sveltejs/adapter-node/src/env.js
+// node_modules/.pnpm/@sveltejs+adapter-node@6.0.6_@sveltejs+kit@3.4.1_@sveltejs+vite-plugin-svelte@7.3.3_@vo_3afbec208740568a8471794cd2b24e97/node_modules/@sveltejs/adapter-node/src/env.js
 var expected = /* @__PURE__ */ new Set([
 	"SOCKET_PATH",
 	"HOST",
