@@ -80,6 +80,7 @@ try {
       writeFileSync(join(session, "visual.html"), `<!doctype html><title>Draw lifecycle fixture</title><h1>Visual version ${version}</h1><p>Fixture for ${subagent ? "background" : "inline"} draw delivery.</p>`);
       patch({ visual: { version, drawing: null, note: `Version ${version} delivered` }, agent: { handled: seq, status: "waiting" } });
       await page.waitForFunction((v) => document.querySelector("#visual-frame")?.getAttribute("src") === `/visual?v=${v}` && !document.querySelector("#staged-list .sent"), version);
+      await page.frameLocator("#visual-frame").getByRole("heading", { name: `Visual version ${version}`, exact: true }).waitFor();
       assert.equal(await page.frameLocator("#visual-frame").locator("h1").textContent(), `Visual version ${version}`);
     };
     await draw(await send("#visualize", [{ type: "visualize", subagent }]));
