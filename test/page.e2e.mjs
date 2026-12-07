@@ -7,6 +7,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
+import { runFinishLoadingRegression } from "./finish-loading.e2e.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_PKG ? pathToFileURL(process.env.PLAYWRIGHT_PKG) : "@playwright/test");
 const here = dirname(fileURLToPath(import.meta.url));
@@ -189,6 +190,13 @@ let s,
   multiEv = { seq: 0 },
   typedFin = { seq: 0 };
 try {
+  const finishFixture = fixture();
+  await runFinishLoadingRegression({
+    page,
+    url,
+    snapshot: { ...finishFixture, questions: [finishFixture.questions[0]] },
+    check,
+  });
   await page.goto(url);
   await page.locator(".item").first().waitFor();
   // An old session (no axes, no levels, no ratings) renders as it always did.

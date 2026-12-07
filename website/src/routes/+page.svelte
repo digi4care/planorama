@@ -834,5 +834,5 @@
 {/snippet}
 
 {#snippet finishArea()}
-  {#if !locked()}{#if isFinishing()}<button id="finish" type="button" disabled><span class="spin"></span>Finishing…</button>{:else if confirmFinish}<span class="confirm">Finish this grill? Everything staged goes with it; the agent writes the design doc and stops.{" "}<button id="finish-yes" class="ready" type="button" onclick={finishNow}>Finish grill</button><button id="finish-no" type="button" onclick={() => { confirmFinish = false; }}>Cancel</button></span>{:else}<button id="finish" type="button" class:ready={finishReady} disabled={finishGate.disabled} title={finishTitle} onclick={() => { confirmFinish = true; }}>Finish grill</button>{/if}{/if}
+  {#if S && !locked()}{#if isFinishing()}<button id="finish" type="button" disabled><span class="spin"></span>Finishing…</button>{:else if confirmFinish}<span class="confirm">Finish this grill? Everything staged goes with it; the agent writes the design doc and stops.{" "}<button id="finish-yes" class="ready" type="button" onclick={finishNow}>Finish grill</button><button id="finish-no" type="button" onclick={() => { confirmFinish = false; }}>Cancel</button></span>{:else}<button id="finish" type="button" class:ready={finishReady} disabled={finishGate.disabled} title={finishTitle} onclick={() => { confirmFinish = true; }}>Finish grill</button>{/if}{/if}
 {/snippet}

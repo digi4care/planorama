@@ -161,7 +161,6 @@ function _page($$renderer, $$props) {
 		const pendingOfType = (t) => local.pending.flatMap((p) => p.actions.filter((a) => a.type === t));
 		const isVisualizing = () => pendingOfType("visualize").length > 0 || !!drawing() && !drawStuck();
 		const useSubagent = () => local.subagent !== false;
-		const isFinishing = () => pendingOfType("finish").length > 0;
 		const allSettled = () => qs().length > 0 && !qs().some(isOpen);
 		const unheard = () => false;
 		function stagedCount() {
@@ -338,7 +337,7 @@ function _page($$renderer, $$props) {
 		const sendWhy = derived(() => sendGate().why);
 		const finishGate = derived(() => sendState(false));
 		const finishReady = derived(() => allSettled() && {}.status !== "working" && !lastPending() && true);
-		const finishTitle = derived(() => finishReady() ? "Every question is settled. Finish writes the design doc." : finishGate().disabled && finishGate().why ? finishGate().why : void 0);
+		derived(() => finishReady() ? "Every question is settled. Finish writes the design doc." : finishGate().disabled && finishGate().why ? finishGate().why : void 0);
 		const unstagedIds = derived(() => typedAnswers().map((id) => id.toUpperCase()));
 		function unstagedText() {
 			const many = unstagedIds().length > 1;
@@ -700,12 +699,7 @@ function _page($$renderer, $$props) {
 			$$renderer.push(`<!--]-->`);
 		}
 		function finishArea($$renderer) {
-			if (!locked()) {
-				$$renderer.push("<!--[0-->");
-				if (isFinishing()) $$renderer.push(`<!--[0--><button id="finish" type="button" disabled=""><span class="spin"></span>Finishing…</button>`);
-				else $$renderer.push(`<!--[-1--><button id="finish" type="button"${attr("disabled", finishGate().disabled, true)}${attr("title", finishTitle())}${attr_class("", void 0, { "ready": finishReady() })}>Finish grill</button>`);
-				$$renderer.push(`<!--]-->`);
-			} else $$renderer.push("<!--[-1-->");
+			$$renderer.push("<!--[-1-->");
 			$$renderer.push(`<!--]-->`);
 		}
 		head("1uha8ag", $$renderer, ($$renderer) => {
