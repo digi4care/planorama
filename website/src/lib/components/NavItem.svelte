@@ -1,11 +1,19 @@
-<script>
+<script lang="ts">
   import { CHECK, LEVEL_NAMES, keyLabel, levelOf, navItemTitle } from "#lib/grill-view.js";
+  import type { Question } from "#lib/grill-types.js";
 
   // One question item in the nav: the id, the title, the staged/sent/answered
   // mark, and the importance sword. The nav passes the question, the current
   // selection, and the two mark lookups (they read the page's local state, so
   // ownership stays there); selection goes back through onSelect.
-  let { q, selected, isStaged, hasPendingNonExplore, onSelect } = $props();
+  interface Props {
+    q: Question;
+    selected: string | null;
+    isStaged: (id: string) => boolean;
+    hasPendingNonExplore: (id: string) => boolean;
+    onSelect: (id: string) => void;
+  }
+  let { q, selected, isStaged, hasPendingNonExplore, onSelect }: Props = $props();
 
   const lv = $derived(levelOf(q));
 </script>

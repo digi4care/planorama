@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import QuestionOptions from "#lib/components/QuestionOptions.svelte";
   import QuestionRec from "#lib/components/QuestionRec.svelte";
   import QuestionAnswer from "#lib/components/QuestionAnswer.svelte";
@@ -9,6 +9,7 @@
   import QuestionPendingLine from "#lib/components/QuestionPendingLine.svelte";
   import { isMulti } from "#lib/grill-view.js";
   import { md } from "#lib/markdown.js";
+  import type { Axis, MainViewModel, Question } from "#lib/grill-types.js";
 
   // The main question card for one question. The page passes the question, the
   // view model built by its mainViewModel (staged/draft data, pending actions,
@@ -18,20 +19,21 @@
   // with the page. This component adds no state of its own; the crumb,
   // importance, title/explore, staged, and pending lines, the option rows, the
   // recommendation block, and the answer region are focused child components.
-  let {
-    q,
-    vm,
-    axes,
-    onOptionClick,
-    onExplore,
-    onClearStaged,
-    onStageText,
-    onAcceptRec,
-    onDefer,
-    onReopen,
-    onFreeInput,
-    onGo,
-  } = $props();
+  interface Props {
+    q: Question;
+    vm: MainViewModel;
+    axes: Axis[];
+    onOptionClick: (event: MouseEvent, q: Question, key: string) => void;
+    onExplore: (id: string) => Promise<void>;
+    onClearStaged: (id: string) => void;
+    onStageText: (id: string, text: string) => void;
+    onAcceptRec: (q: Question) => void;
+    onDefer: (id: string) => void;
+    onReopen: (id: string) => void;
+    onFreeInput: (id: string, value: string) => void;
+    onGo: (dependency: string) => void;
+  }
+  let { q, vm, axes, onOptionClick, onExplore, onClearStaged, onStageText, onAcceptRec, onDefer, onReopen, onFreeInput, onGo }: Props = $props();
 </script>
 
 <article class="card" class:locked={vm.lk} class:picked={vm.picked}>

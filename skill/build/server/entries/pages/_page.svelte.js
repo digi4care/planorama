@@ -309,7 +309,9 @@ function QuestionOptions($$renderer, $$props) {
 			};
 		}
 		if (hasOpts) {
-			$$renderer.push(`<!--[0--><ul class="opts"><!--[-->`);
+			$$renderer.push("<!--[0-->");
+			const answerText = answeredText(q);
+			$$renderer.push(`<ul class="opts"><!--[-->`);
 			const each_array = ensure_array_like(q.options || []);
 			for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) {
 				let o = each_array[$$index];
@@ -333,7 +335,7 @@ function QuestionOptions($$renderer, $$props) {
 				$$renderer.push(`<!--]--></li>`);
 			}
 			$$renderer.push(`<!--]--> `);
-			if (answeredText(q)) $$renderer.push(`<!--[0--><li class="opt chosen text-answer"><span class="k"></span><span><div class="tag">Your answer</div>${html(md(q.answer.text))}</span><span class="check">${html(CHECK)}</span></li>`);
+			if (answerText) $$renderer.push(`<!--[0--><li class="opt chosen text-answer"><span class="k"></span><span><div class="tag">Your answer</div>${html(md(answerText))}</span><span class="check">${html(CHECK)}</span></li>`);
 			else $$renderer.push("<!--[-1-->");
 			$$renderer.push(`<!--]--> `);
 			if (isTextAnswer(pendAnswer)) $$renderer.push(`<!--[0--><li class="opt pending text-answer"><span class="k"></span><span><div class="tag">Your answer · sending</div>${html(md(pendAnswer.text))}</span><span class="check pending"><span class="spin"></span></span></li>`);
@@ -637,11 +639,11 @@ function DiscussionPanel($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { q, vm, onRemoveThread, onThreadInput, onStageThread } = $$props;
 		$$renderer.push(`<div class="head"><h3>Discussion</h3><div class="sub">${escape_html(q.id.toUpperCase())} · ${escape_html(q.title)}<span class="count">${escape_html(vm.countText)}</span></div></div> <div class="msgs">`);
-		if (vm.hasExplore) {
+		if (vm.explore) {
 			$$renderer.push("<!--[0-->");
 			ExploreTable($$renderer, {
 				q,
-				explore: q.explore
+				explore: vm.explore
 			});
 		} else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]--> `);
@@ -809,23 +811,18 @@ function _page($$renderer, $$props) {
 		const WORKING_GRACE_MS = 3e5;
 		const DRAW_GRACE_MS = 6e5;
 		const DRAW_STUCK_NOTE = "The draw has run over 10 minutes; regenerate to try again.";
-		let storeKey = null;
-		function save() {
-			try {
-				localStorage.setItem(storeKey, JSON.stringify(local));
-			} catch {}
-		}
 		const qs = () => [];
 		const byId = (id) => qs().find((q) => q.id === id);
-		const curRound = () => qs().reduce((m, q) => Math.max(m, Number(q.round) || 0), 0);
+		const curRound = () => qs().reduce((max, q) => Math.max(max, Number(q.round) || 0), 0);
 		const rounds = () => {
-			const m = /* @__PURE__ */ new Map();
+			const groups = /* @__PURE__ */ new Map();
 			for (const q of qs()) {
-				const r = Number(q.round) || 0;
-				if (!m.has(r)) m.set(r, []);
-				m.get(r).push(q);
+				const round = Number(q.round) || 0;
+				const group = groups.get(round);
+				if (group) group.push(q);
+				else groups.set(round, [q]);
 			}
-			return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([r, list]) => [r, byLevel(list)]);
+			return [...groups.entries()].sort(([left], [right]) => left - right).map(([round, list]) => [round, byLevel(list)]);
 		};
 		const axes = () => axesOf(S);
 		const locked = () => false;
@@ -840,7 +837,7 @@ function _page($$renderer, $$props) {
 		};
 		const drawStuck = () => {
 			const d = drawing();
-			return !!d && Date.now() - Date.parse(d.since || 0) > DRAW_GRACE_MS;
+			return !!d && Date.now() - Date.parse(String(d.since || 0)) > DRAW_GRACE_MS;
 		};
 		const activeView = () => local.view === "visualize" && hasVisual() ? "visualize" : "questions";
 		const st = (id) => local.staged[id] = local.staged[id] || {};
@@ -853,7 +850,6 @@ function _page($$renderer, $$props) {
 			s.answer = answer;
 			delete s.defer;
 			delete s.reopen;
-			commit();
 		}
 		function toggleOption(q, k) {
 			const s = local.staged[q.id];
@@ -875,21 +871,18 @@ function _page($$renderer, $$props) {
 			s.thread = s.thread || [];
 			s.thread.push(text);
 			if (local.drafts[id]) delete local.drafts[id].thread;
-			commit();
 		}
 		function stageDefer(id) {
 			const s = st(id);
 			s.defer = true;
 			delete s.answer;
 			delete s.reopen;
-			commit();
 		}
 		function stageReopen(id) {
 			const s = st(id);
 			s.reopen = true;
 			delete s.answer;
 			delete s.defer;
-			commit();
 		}
 		function clearStaged(id) {
 			const s = local.staged[id];
@@ -899,7 +892,6 @@ function _page($$renderer, $$props) {
 				delete s.reopen;
 				prune(id);
 			}
-			commit();
 		}
 		function removeThread(id, i) {
 			const s = local.staged[id];
@@ -907,15 +899,13 @@ function _page($$renderer, $$props) {
 				s.thread.splice(i, 1);
 				prune(id);
 			}
-			commit();
 		}
-		function commit() {
-			save();
-		}
-		const pendingActions = (id) => local.pending.flatMap((p) => p.actions.filter((a) => a.q === id));
+		const pendingActions = (id) => local.pending.flatMap((pending) => pending.actions.filter((action) => "q" in action && action.q === id));
 		const lastPending = () => local.pending[local.pending.length - 1] || null;
-		const isExploring = (id) => pendingActions(id).some((a) => a.type === "explore");
-		const pendingOfType = (t) => local.pending.flatMap((p) => p.actions.filter((a) => a.type === t));
+		const isExploring = (id) => pendingActions(id).some((action) => action.type === "explore");
+		function pendingOfType(type) {
+			return local.pending.flatMap((pending) => pending.actions.filter((action) => action.type === type));
+		}
 		const isVisualizing = () => pendingOfType("visualize").length > 0 || !!drawing() && !drawStuck();
 		const useSubagent = () => local.subagent !== false;
 		const isFinishing = () => pendingOfType("finish").length > 0;
@@ -926,12 +916,12 @@ function _page($$renderer, $$props) {
 			for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0);
 			return n;
 		}
-		const typed = (d, k) => d && typeof d[k] === "string" ? d[k].trim() : "";
-		const typedNotes = () => Object.entries(local.drafts).filter(([id, d]) => typed(d, "thread") && (id === "__visual" ? hasVisual() : !!byId(id))).map(([id, d]) => ({
+		const typed = (draft, key) => draft && typeof draft[key] === "string" ? draft[key].trim() : "";
+		const typedNotes = () => Object.entries(local.drafts).filter(([id, draft]) => typed(draft, "thread") && (id === "__visual" ? hasVisual() : !!byId(id))).map(([id, draft]) => ({
 			id,
-			text: typed(d, "thread")
+			text: typed(draft, "thread")
 		}));
-		const typedAnswers = () => Object.entries(local.drafts).filter(([id, d]) => id !== "__visual" && typed(d, "free") && byId(id)).map(([id]) => id);
+		const typedAnswers = () => Object.entries(local.drafts).filter(([id, draft]) => id !== "__visual" && typed(draft, "free") && byId(id)).map(([id]) => id);
 		function carryTyped() {
 			for (const { id, text } of typedNotes()) {
 				if (id === "__visual") local.vfeedback.push(text);
@@ -942,58 +932,55 @@ function _page($$renderer, $$props) {
 				}
 				delete local.drafts[id].thread;
 			}
-			commit();
 		}
 		function stageFeedback(text) {
 			local.vfeedback.push(text);
 			if (local.drafts.__visual) delete local.drafts.__visual.thread;
-			commit();
 		}
 		function removeFeedback(i) {
 			local.vfeedback.splice(i, 1);
-			commit();
 		}
-		function stagedQuestionActions(q, s) {
-			const out = [];
-			if (s.reopen) out.push({
+		function stagedQuestionActions(q, staged) {
+			const actions = [];
+			if (staged.reopen) actions.push({
 				q,
 				type: "reopen"
 			});
-			if (s.defer) out.push({
+			if (staged.defer) actions.push({
 				q,
 				type: "defer"
 			});
-			if (s.answer) {
-				const a = {
+			if (staged.answer) {
+				const action = {
 					q,
 					type: "answer",
-					kind: s.answer.kind
+					kind: staged.answer.kind
 				};
-				if (s.answer.option) a.option = s.answer.option;
-				if (s.answer.options) a.options = s.answer.options;
-				if (s.answer.text) a.text = s.answer.text;
-				out.push(a);
+				if (staged.answer.option) action.option = staged.answer.option;
+				if (staged.answer.options) action.options = staged.answer.options;
+				if (staged.answer.text) action.text = staged.answer.text;
+				actions.push(action);
 			}
-			for (const t of s.thread || []) out.push({
+			for (const text of staged.thread || []) actions.push({
 				q,
 				type: "thread",
-				text: t
+				text
 			});
-			return out;
+			return actions;
 		}
 		function buildActions() {
-			const out = [];
-			for (const [q, s] of Object.entries(local.staged)) out.push(...stagedQuestionActions(q, s));
-			for (const t of local.vfeedback) out.push({
+			const actions = [];
+			for (const [id, staged] of Object.entries(local.staged)) actions.push(...stagedQuestionActions(id, staged));
+			for (const text of local.vfeedback) actions.push({
 				type: "visual-feedback",
-				text: t,
+				text,
 				subagent: useSubagent()
 			});
-			return out;
+			return actions;
 		}
-		function workingGate(a) {
-			if (a.status !== "working") return null;
-			const ms = Date.now() - Date.parse(a.since || 0);
+		function workingGate(agent) {
+			if (agent.status !== "working") return null;
+			const ms = Date.now() - Date.parse(String(agent.since || 0));
 			return ms > WORKING_GRACE_MS ? {
 				disabled: false,
 				why: `The agent has been working for ${fmtMs(ms)}; it may not be listening.`
@@ -1005,7 +992,7 @@ function _page($$renderer, $$props) {
 		function inFlightGate() {
 			const lp = lastPending();
 			if (!lp) return null;
-			const ms = Date.now() - Date.parse(lp.at || 0);
+			const ms = Date.now() - Date.parse(String(lp.at || 0));
 			return ms > WORKING_GRACE_MS ? {
 				disabled: false,
 				why: `Send #${lp.seq} has waited ${fmtMs(ms)} for the agent; it may not be listening.`
@@ -1015,7 +1002,7 @@ function _page($$renderer, $$props) {
 			};
 		}
 		function sendState(needStaged = true) {
-			const a = {};
+			const agent = {};
 			if (locked()) return {
 				disabled: true,
 				why: ""
@@ -1024,62 +1011,62 @@ function _page($$renderer, $$props) {
 				disabled: true,
 				why: ""
 			};
-			return workingGate(a) || inFlightGate() || {
+			return workingGate(agent) || inFlightGate() || {
 				disabled: false,
 				why: ""
 			};
 		}
 		async function post(actions) {
-			let r, j = {};
+			let response = null;
+			let result = { ok: false };
 			try {
-				r = await fetch(withToken("/send"), {
+				response = await fetch(withToken("/send"), {
 					method: "POST",
 					headers: { "content-type": "application/json" },
 					body: JSON.stringify({ actions })
 				});
-				j = await r.json().catch(() => ({}));
+				result = await response.json().catch(() => ({ ok: false }));
 			} catch {
-				r = null;
+				response = null;
 			}
-			if (!j.ok) sendError = "Send failed: " + (j.error || r && r.status || "no server");
-			return j.ok ? j : null;
+			if (!result.ok) sendError = "Send failed: " + (result.error || response?.status || "no server");
+			return result.ok ? result : null;
 		}
 		async function send() {
 			const { disabled } = sendState();
 			if (disabled) return;
 			carryTyped();
 			const actions = buildActions();
-			const j = await post(actions);
-			if (j) {
+			const result = await post(actions);
+			if (result) {
 				local.pending.push({
-					seq: j.seq,
+					seq: result.seq,
 					at: (/* @__PURE__ */ new Date()).toISOString(),
 					actions
 				});
 				local.staged = {};
 				local.vfeedback = [];
 				confirmFinish = false;
-				commit();
 			}
 		}
 		async function finishNow() {
 			if (sendState(false).disabled || isFinishing()) return;
 			carryTyped();
-			const actions = buildActions().concat([visual() ? {
+			const finishAction = visual() ? {
 				type: "finish",
 				subagent: useSubagent()
-			} : { type: "finish" }]);
-			const j = await post(actions);
-			if (j) {
+			} : { type: "finish" };
+			const actions = [...buildActions(), finishAction];
+			const result = await post(actions);
+			if (result) {
 				local.pending.push({
-					seq: j.seq,
+					seq: result.seq,
 					at: (/* @__PURE__ */ new Date()).toISOString(),
 					actions
 				});
 				local.staged = {};
 				local.vfeedback = [];
 				confirmFinish = false;
-				commit();
 			}
 		}
 		async function visualize() {
@@ -1088,15 +1075,14 @@ function _page($$renderer, $$props) {
 				type: "visualize",
 				subagent: useSubagent()
 			}];
-			const j = await post(actions);
-			if (j) {
+			const result = await post(actions);
+			if (result) {
 				local.pending.push({
-					seq: j.seq,
+					seq: result.seq,
 					at: (/* @__PURE__ */ new Date()).toISOString(),
 					actions
 				});
 				local.view = "visualize";
-				commit();
 			}
 		}
 		async function explore(id) {
@@ -1105,15 +1091,12 @@ function _page($$renderer, $$props) {
 				q: id,
 				type: "explore"
 			}];
-			const j = await post(actions);
-			if (j) {
-				local.pending.push({
-					seq: j.seq,
-					at: (/* @__PURE__ */ new Date()).toISOString(),
-					actions
-				});
-				commit();
-			}
+			const result = await post(actions);
+			if (result) local.pending.push({
+				seq: result.seq,
+				at: (/* @__PURE__ */ new Date()).toISOString(),
+				actions
+			});
 		}
 		const intentText = derived(() => "");
 		const terms = derived(() => []);
@@ -1144,9 +1127,9 @@ function _page($$renderer, $$props) {
 			"light",
 			"dark"
 		];
-		function setTheme(t) {
-			theme = t;
-			document.documentElement.dataset.theme = t;
+		function setTheme(value) {
+			theme = value;
+			document.documentElement.dataset.theme = value;
 		}
 		function cycleTheme() {
 			setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]);
@@ -1157,10 +1140,8 @@ function _page($$renderer, $$props) {
 			}).catch(() => {});
 		}
 		function onVisualize() {
-			if (hasVisual()) {
-				local.view = activeView() === "visualize" ? "questions" : "visualize";
-				commit();
-			} else visualize();
+			if (hasVisual()) local.view = activeView() === "visualize" ? "questions" : "visualize";
+			else visualize();
 		}
 		const regenTitle = () => {
 			const gate = sendState(false);
@@ -1169,15 +1150,15 @@ function _page($$renderer, $$props) {
 		const selectedQ = derived(() => byId(selected));
 		const stagedOf = (id) => local.staged[id] || {};
 		const draftOf = (id) => local.drafts[id] || {};
-		const isAnswerAction = (a) => a.type === "answer";
-		const isDeferOrReopen = (a) => a.type === "defer" || a.type === "reopen";
+		const isAnswerAction = (action) => action.type === "answer";
+		const isDeferOrReopen = (action) => action.type === "defer" || action.type === "reopen";
 		function mainViewModel(q) {
 			const pend = pendingActions(q.id);
 			const lv = levelOf(q);
-			const s = stagedOf(q.id);
+			const staged = stagedOf(q.id);
 			const pendAnswer = pend.filter(isAnswerAction).pop() || null;
 			return {
-				s,
+				s: staged,
 				d: draftOf(q.id),
 				rec: q.rec || {},
 				lk: locked(),
@@ -1185,25 +1166,27 @@ function _page($$renderer, $$props) {
 				yours: lv === "yours",
 				pend,
 				pendAnswer,
-				pendBits: pend.filter(isDeferOrReopen).map((a) => a.type),
+				pendBits: pend.filter(isDeferOrReopen).map((action) => action.type),
 				exploring: isExploring(q.id),
 				gate: sendState(false),
 				hasOpts: hasOptsView(q, pendAnswer),
-				picked: !!(q.status === "answered" && q.answer || s.answer || pendAnswer)
+				picked: !!(q.status === "answered" && q.answer || staged.answer || pendAnswer)
 			};
 		}
 		function discussionVM(q) {
-			const s = stagedOf(q.id);
+			const staged = stagedOf(q.id);
 			const thread = Array.isArray(q.thread) ? q.thread : [];
-			const pendThread = pendingActions(q.id).filter((a) => a.type === "thread");
-			const stagedThread = s.thread || [];
-			const hasExplore = !!(q.explore && Array.isArray(q.explore.rows) && q.explore.rows.length);
+			const pendThread = pendingActions(q.id).filter((action) => action.type === "thread");
+			const stagedThread = staged.thread || [];
+			const explore = q.explore && Array.isArray(q.explore.rows) && q.explore.rows.length ? q.explore : null;
+			const hasExplore = explore !== null;
 			const exploring = isExploring(q.id);
 			return {
 				d: draftOf(q.id),
 				thread,
 				pendThread,
 				stagedThread,
+				explore,
 				hasExplore,
 				exploring,
 				lk: locked(),
@@ -1211,24 +1194,25 @@ function _page($$renderer, $$props) {
 				empty: !hasExplore && !exploring && !thread.length && !pendThread.length && !stagedThread.length
 			};
 		}
-		function onOptionClick(e, q, k) {
-			if (e.target.closest("a") || locked()) return;
-			if (isMulti(q)) toggleOption(q, k);
+		function onOptionClick(event, q, key) {
+			const target = event.target;
+			if (target instanceof Element && target.closest("a") || locked()) return;
+			if (isMulti(q)) toggleOption(q, key);
 			else stageAnswer(q.id, {
-				kind: k === (q.rec || {}).option ? "accept" : "option",
-				option: k
+				kind: key === (q.rec || {}).option ? "accept" : "option",
+				option: key
 			});
 		}
-		function stagedEntryPart(id, s) {
+		function stagedEntryPart(id, staged) {
 			const bits = [];
-			if (s.reopen) bits.push("reopen");
-			if (s.defer) bits.push("defer");
-			if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + keyLabel(s.answer) : "→ text");
-			if (s.thread && s.thread.length) bits.push(`+${s.thread.length} msg`);
+			if (staged.reopen) bits.push("reopen");
+			if (staged.defer) bits.push("defer");
+			if (staged.answer) bits.push(keysOf(staged.answer).length ? "→ " + keyLabel(staged.answer) : "→ text");
+			if (staged.thread && staged.thread.length) bits.push(`+${staged.thread.length} msg`);
 			return `${id.toUpperCase()} ${bits.join(" ")}`;
 		}
 		function stagedParts() {
-			const parts = Object.entries(local.staged).map(([id, s]) => stagedEntryPart(id, s));
+			const parts = Object.entries(local.staged).map(([id, staged]) => stagedEntryPart(id, staged));
 			if (local.vfeedback.length) parts.push(`visual +${local.vfeedback.length} msg`);
 			for (const { id } of typedNotes()) parts.push(`${id === "__visual" ? "visual" : id.toUpperCase()} +1 msg typed`);
 			return parts;
@@ -1252,41 +1236,38 @@ function _page($$renderer, $$props) {
 		const subagentHidden = derived(() => true);
 		const showFinish = derived(() => false);
 		const statusWorking = derived(() => agentWorking() && true);
-		const headerTimer = derived(() => fmtMs(now - Date.parse({}.since || 0)));
+		const headerTimer = derived(() => fmtMs(now - Date.parse(String({}.since || 0))));
 		const visualDraft = derived(() => local.drafts.__visual || {});
+		const feedbackVisual = derived(visual);
 		const unstagedNote = derived(() => unstagedIds().length ? unstagedText() : "");
 		const inVisualView = derived(() => activeView() === "visualize");
 		derived(() => "No questions yet.");
 		const isStaged = (id) => !!local.staged[id];
-		const hasPendingNonExplore = (id) => pendingActions(id).some((a) => a.type !== "explore");
-		function onSubagentChange(v) {
-			local.subagent = v;
-			commit();
+		const hasPendingNonExplore = (id) => pendingActions(id).some((action) => action.type !== "explore");
+		function onSubagentChange(value) {
+			local.subagent = value;
 		}
 		function onSelect(id) {
 			selected = id;
 		}
-		function onStageText(id, t) {
+		function onStageText(id, text) {
 			(local.drafts[id] = local.drafts[id] || {}).free = "";
 			stageAnswer(id, {
 				kind: "text",
-				text: t
+				text
 			});
 		}
-		function onFreeInput(id, v) {
-			(local.drafts[id] = local.drafts[id] || {}).free = v;
-			save();
+		function onFreeInput(id, value) {
+			(local.drafts[id] = local.drafts[id] || {}).free = value;
 		}
-		function onGo(dep) {
-			if (byId(dep)) selected = dep;
+		function onGo(dependency) {
+			if (byId(dependency)) selected = dependency;
 		}
-		function onFeedbackInput(v) {
-			(local.drafts.__visual = local.drafts.__visual || {}).thread = v;
-			save();
+		function onFeedbackInput(value) {
+			(local.drafts.__visual = local.drafts.__visual || {}).thread = value;
 		}
-		function onThreadInput(id, v) {
-			(local.drafts[id] = local.drafts[id] || {}).thread = v;
-			save();
+		function onThreadInput(id, value) {
+			(local.drafts[id] = local.drafts[id] || {}).thread = value;
 		}
 		function onFinishAsk() {
 			confirmFinish = true;
@@ -1359,10 +1340,10 @@ function _page($$renderer, $$props) {
 			onRegenerate: visualize
 		});
 		$$renderer.push(`<!----> <aside id="aside">`);
-		if (inVisualView()) {
+		if (inVisualView() && feedbackVisual()) {
 			$$renderer.push("<!--[0-->");
 			FeedbackPanel($$renderer, {
-				v: visual(),
+				v: feedbackVisual(),
 				draft: visualDraft(),
 				vfeedback: local.vfeedback,
 				pendFeedback: pendingOfType("visual-feedback"),

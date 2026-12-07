@@ -1,10 +1,15 @@
-<script>
+<script lang="ts">
+  import type { Theme } from "#lib/grill-types.js";
   // The theme cycle button in the page header: system/light/dark icons with the
   // current mode label. The header passes the theme and the cycle callback; this
   // component owns no state.
-  let { theme, onCycleTheme } = $props();
+  interface Props {
+    theme: Theme;
+    onCycleTheme: () => void;
+  }
+  let { theme, onCycleTheme }: Props = $props();
 
-  const THEME_LABELS = { system: "System", light: "Light", dark: "Dark" };
+  const THEME_LABELS: Record<Theme, string> = { system: "System", light: "Light", dark: "Dark" };
 </script>
 
 <button id="theme-toggle" type="button" data-mode={theme} title="Theme: {theme} — click to change" aria-label="Theme: {theme} — click to change" onclick={onCycleTheme}>

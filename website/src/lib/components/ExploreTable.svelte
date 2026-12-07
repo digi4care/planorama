@@ -1,12 +1,17 @@
-<script>
+<script lang="ts">
   import { md } from "#lib/markdown.js";
   import { listOf, recKeys, timeOf } from "#lib/grill-view.js";
 
+  import type { ExploreResult, Question } from "#lib/grill-types.js";
   // The pros-and-cons table of an explore result: one row per option with the
   // recommendation highlight on the option key. The discussion panel renders it
   // when the view model says an explore table exists; this component owns no
   // state and only formats rows from the explore payload and the question.
-  let { q, explore } = $props();
+  interface Props {
+    q: Question;
+    explore: ExploreResult;
+  }
+  let { q, explore }: Props = $props();
 </script>
 
 <div class="explore-head">Pros and cons{explore.at ? " · " + timeOf(explore.at) : ""}</div>

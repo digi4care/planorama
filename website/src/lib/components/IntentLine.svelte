@@ -1,12 +1,16 @@
-<script>
+<script lang="ts">
   // The one-line intent under the topic: click-to-expand when it overflows its
   // single line. The header passes the intent text; this component owns the
   // open/clamp state and the measurement, exactly as the monolithic header did.
-  let { intentText } = $props();
+  interface Props {
+    intentText: string;
+  }
+  let { intentText }: Props = $props();
 
   // Clamp state of the one-line intent: measured after render, like the old renderHeader did.
-  let intentOpen = $state(false), intentClamped = $state(false);
-  let intentEl;
+  let intentOpen = $state(false);
+  let intentClamped = $state(false);
+  let intentEl: HTMLSpanElement | null = null;
 
   // Re-measure the intent clamp whenever its text or open state changes, as renderHeader did on
   // every render. The base style is already nowrap+hidden, so an unclamped overflow still measures.
