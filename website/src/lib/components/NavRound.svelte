@@ -18,7 +18,9 @@
   let { r, list, curRound, selected, isStaged, hasPendingNonExplore, onSelect }: Props = $props();
 </script>
 
-<div class="round" class:current={r === curRound}><span>Round {r}{r === curRound ? " · current" : ""}</span><span>{list.length}</span></div>
-{#each list as q (q.id)}
-  <NavItem q={q} selected={selected} isStaged={isStaged} hasPendingNonExplore={hasPendingNonExplore} onSelect={onSelect} />
-{/each}
+<section class="round-group" aria-labelledby={`round-${r}`}>
+  <h3 id={`round-${r}`} class="round" class:current={r === curRound}><span>Round {r}{r === curRound ? " · current" : ""}</span><span aria-label={`${list.length} questions`}>{list.length}</span></h3>
+  {#each list as q (q.id)}
+    <NavItem q={q} selected={selected} isStaged={isStaged} hasPendingNonExplore={hasPendingNonExplore} onSelect={onSelect} />
+  {/each}
+</section>

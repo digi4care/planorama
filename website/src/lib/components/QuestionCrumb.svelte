@@ -12,4 +12,4 @@
   let { q, onGo }: Props = $props();
 </script>
 
-{q.id.toUpperCase()} · round {q.round}{#if q.deps && q.deps.length}<span>after {#each q.deps as dep, i}{i > 0 ? ", " : ""}<button type="button" data-go={dep} onclick={(e) => { e.preventDefault(); onGo(dep); }}>{dep.toUpperCase()}</button>{/each}</span>{:else}<span>root</span>{/if}{#if q.updated}<span class="upd">recommendation updated</span>{/if}{#if q.status === "deferred"}<span>deferred</span>{/if}{#if q.status === "reopened"}<span>reopened</span>{/if}
+<span class="crumb-id">{q.id.toUpperCase()}</span><span>Round {q.round}</span>{#if q.deps && q.deps.length}<span>After {#each q.deps as dep, i}{i > 0 ? ", " : ""}<button type="button" data-go={dep} onclick={(e) => { e.preventDefault(); onGo(dep); }}>{dep.toUpperCase()}</button>{/each}</span>{:else}<span>Root</span>{/if}<span class="q-status {q.status}">{q.status}</span>{#if q.updated}<span class="upd">recommendation updated</span>{/if}

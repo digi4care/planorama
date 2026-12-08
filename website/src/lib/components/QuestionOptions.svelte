@@ -45,7 +45,7 @@
     {@const deemphasized = picked && !os.chosen && !os.staged && !os.pending}
     <QuestionOptionRow q={q} o={o} os={os} yours={yours} axes={axes} locked={lk} deemphasized={deemphasized} onOptionClick={onOptionClick} />
   {/each}
-  {#if answerText}<li class="opt chosen text-answer"><span class="k"></span><span><div class="tag">Your answer</div>{@html md(answerText)}</span><span class="check">{@html CHECK}</span></li>{/if}
-  {#if isTextAnswer(pendAnswer)}<li class="opt pending text-answer"><span class="k"></span><span><div class="tag">Your answer · sending</div>{@html md(pendAnswer.text)}</span><span class="check pending"><span class="spin"></span></span></li>{/if}
+  {#if answerText}<li class="opt chosen text-answer"><span class="k"></span><span class="opt-body"><div class="opt-topline"><span class="tag">Your answer</span><span class="opt-state chosen">Chosen</span></div>{@html md(answerText)}</span><span class="check" aria-hidden="true">{@html CHECK}</span></li>{/if}
+  {#if isTextAnswer(pendAnswer)}<li class="opt pending text-answer"><span class="k"></span><span class="opt-body"><div class="opt-topline"><span class="tag">Your answer</span><span class="opt-state pending">Sent · waiting</span></div>{@html md(pendAnswer.text)}</span><span class="check pending" aria-hidden="true"><span class="spin"></span></span></li>{/if}
 </ul>
 {/if}

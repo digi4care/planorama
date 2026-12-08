@@ -13,7 +13,45 @@
     yours: boolean;
     axes: Axis[];
   }
-  let { o, os, yours, axes }: Props = $props();
-</script>
+  type OptionBadge = { className: string; label: string };
 
-{#if os.isRec}<div class="tag">{yours ? "My lean" : "Recommended"}</div>{/if}{@html md(o.text)}{#if !yours}{@const chips = ratingChips(o, axes)}{#if chips.length}<div class="chips">{#each chips as c}<span class="chip {c.cls}" title="{c.name}: {c.rating}">{c.name}</span>{/each}</div>{/if}{/if}
+  function getOptionBadges(optionState: OptionState, isUserLean: boolean): OptionBadge[] {
+    const badges: OptionBadge[] = [];
+
+    if (optionState.isRec) {
+      badges.push({ className: "tag", label: isUserLean ? "My lean" : "Recommended" });
+    }
+
+    if (optionState.chosen) {
+      badges.push({ className: "opt-state chosen", label: "Chosen" });
+    } else if (optionState.staged) {
+      badges.push({ className: "opt-state staged", label: "Staged" });
+    } else if (optionState.pending) {
+      badges.push({ className: "opt-state pending", label: "Sent · waiting" });
+    }
+
+    return badges;
+  }
+
+  let { o, os, yours, axes }: Props = $props();
+  const optionBadges = $derived(getOptionBadges(os, yours));
+  const chips = $derived(yours ? [] : ratingChips(o, axes));
+
+</script>
+{#if optionBadges.length}
+  <div class="opt-topline">
+    {#each optionBadges as badge}
+      <span class={badge.className}>{badge.label}</span>
+    {/each}
+  </div>
+{/if}
+
+{@html md(o.text)}
+
+{#if chips.length}
+  <div class="chips">
+    {#each chips as c}
+      <span class="chip {c.cls}" title="{c.name}: {c.rating}">{c.name}</span>
+    {/each}
+  </div>
+{/if}

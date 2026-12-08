@@ -187,10 +187,10 @@ function NavItem($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { q, selected, isStaged, hasPendingNonExplore, onSelect } = $$props;
 		const lv = derived(() => levelOf(q));
-		$$renderer.push(`<div${attr_class("item", void 0, {
-			"selected": q.id === selected,
-			"updated": !!q.updated
-		})} role="button" tabindex="0"${attr("data-q", q.id)}${attr("title", lv() ? navItemTitle(q, lv()) : void 0)}><span class="id">${escape_html(q.id.toUpperCase())}</span><span class="t">${escape_html(q.title)}</span>`);
+		$$renderer.push(`<div${attr_class("item", void 0, { "selected": q.id === selected })} role="button" tabindex="0"${attr("aria-current", q.id === selected ? "true" : void 0)}${attr("data-q", q.id)}${attr("title", lv() ? navItemTitle(q, lv()) : void 0)}><span class="id">${escape_html(q.id.toUpperCase())}</span><span class="t">${escape_html(q.title)}`);
+		if (q.updated) $$renderer.push(`<!--[0--><span class="updated-mark">updated</span>`);
+		else $$renderer.push("<!--[-1-->");
+		$$renderer.push(`<!--]--></span>`);
 		if (isStaged(q.id)) $$renderer.push(`<!--[0--><span class="mark staged">staged</span>`);
 		else if (hasPendingNonExplore(q.id)) $$renderer.push(`<!--[1--><span class="mark pending"><span class="spin"></span>sent</span>`);
 		else {
@@ -209,7 +209,7 @@ function NavItem($$renderer, $$props) {
 function NavRound($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { r, list, curRound, selected, isStaged, hasPendingNonExplore, onSelect } = $$props;
-		$$renderer.push(`<div${attr_class("round", void 0, { "current": r === curRound })}><span>Round ${escape_html(r)}${escape_html(r === curRound ? " · current" : "")}</span><span>${escape_html(list.length)}</span></div> <!--[-->`);
+		$$renderer.push(`<section class="round-group"${attr("aria-labelledby", `round-${r}`)}><h3${attr("id", `round-${r}`)}${attr_class("round", void 0, { "current": r === curRound })}><span>Round ${escape_html(r)}${escape_html(r === curRound ? " · current" : "")}</span><span${attr("aria-label", `${list.length} questions`)}>${escape_html(list.length)}</span></h3> <!--[-->`);
 		const each_array = ensure_array_like(list);
 		for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) NavItem($$renderer, {
 			q: each_array[$$index],
@@ -218,7 +218,7 @@ function NavRound($$renderer, $$props) {
 			hasPendingNonExplore,
 			onSelect
 		});
-		$$renderer.push(`<!--]-->`);
+		$$renderer.push(`<!--]--></section>`);
 	});
 }
 // src/lib/components/NavRounds.svelte
@@ -273,23 +273,47 @@ function QuestionNav($$renderer, $$props) {
 // src/lib/components/OptionBody.svelte
 function OptionBody($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
+		function getOptionBadges(optionState, isUserLean) {
+			const badges = [];
+			if (optionState.isRec) badges.push({
+				className: "tag",
+				label: isUserLean ? "My lean" : "Recommended"
+			});
+			if (optionState.chosen) badges.push({
+				className: "opt-state chosen",
+				label: "Chosen"
+			});
+			else if (optionState.staged) badges.push({
+				className: "opt-state staged",
+				label: "Staged"
+			});
+			else if (optionState.pending) badges.push({
+				className: "opt-state pending",
+				label: "Sent · waiting"
+			});
+			return badges;
+		}
 		let { o, os, yours, axes } = $$props;
-		if (os.isRec) $$renderer.push(`<!--[0--><div class="tag">${escape_html(yours ? "My lean" : "Recommended")}</div>`);
-		else $$renderer.push("<!--[-1-->");
-		$$renderer.push(`<!--]-->${html(md(o.text))}`);
-		if (!yours) {
-			$$renderer.push("<!--[0-->");
-			const chips = ratingChips(o, axes);
-			if (chips.length) {
-				$$renderer.push(`<!--[0--><div class="chips"><!--[-->`);
-				const each_array = ensure_array_like(chips);
-				for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) {
-					let c = each_array[$$index];
-					$$renderer.push(`<span${attr_class(`chip ${stringify(c.cls)}`)}${attr("title", `${stringify(c.name)}: ${stringify(c.rating)}`)}>${escape_html(c.name)}</span>`);
-				}
-				$$renderer.push(`<!--]--></div>`);
-			} else $$renderer.push("<!--[-1-->");
-			$$renderer.push(`<!--]-->`);
+		const optionBadges = derived(() => getOptionBadges(os, yours));
+		const chips = derived(() => yours ? [] : ratingChips(o, axes));
+		if (optionBadges().length) {
+			$$renderer.push(`<!--[0--><div class="opt-topline"><!--[-->`);
+			const each_array = ensure_array_like(optionBadges());
+			for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) {
+				let badge = each_array[$$index];
+				$$renderer.push(`<span${attr_class(clsx(badge.className))}>${escape_html(badge.label)}</span>`);
+			}
+			$$renderer.push(`<!--]--></div>`);
+		} else $$renderer.push("<!--[-1-->");
+		$$renderer.push(`<!--]--> ${html(md(o.text))} `);
+		if (chips().length) {
+			$$renderer.push(`<!--[0--><div class="chips"><!--[-->`);
+			const each_array_1 = ensure_array_like(chips());
+			for (let $$index_1 = 0, $$length = each_array_1.length; $$index_1 < $$length; $$index_1++) {
+				let c = each_array_1[$$index_1];
+				$$renderer.push(`<span${attr_class(`chip ${stringify(c.cls)}`)}${attr("title", `${stringify(c.name)}: ${stringify(c.rating)}`)}>${escape_html(c.name)}</span>`);
+			}
+			$$renderer.push(`<!--]--></div>`);
 		} else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]-->`);
 	});
@@ -352,10 +376,10 @@ function QuestionOptions($$renderer, $$props) {
 				});
 			}
 			$$renderer.push(`<!--]--> `);
-			if (answerText) $$renderer.push(`<!--[0--><li class="opt chosen text-answer"><span class="k"></span><span><div class="tag">Your answer</div>${html(md(answerText))}</span><span class="check">${html(CHECK)}</span></li>`);
+			if (answerText) $$renderer.push(`<!--[0--><li class="opt chosen text-answer"><span class="k"></span><span class="opt-body"><div class="opt-topline"><span class="tag">Your answer</span><span class="opt-state chosen">Chosen</span></div>${html(md(answerText))}</span><span class="check" aria-hidden="true">${html(CHECK)}</span></li>`);
 			else $$renderer.push("<!--[-1-->");
 			$$renderer.push(`<!--]--> `);
-			if (isTextAnswer(pendAnswer)) $$renderer.push(`<!--[0--><li class="opt pending text-answer"><span class="k"></span><span><div class="tag">Your answer · sending</div>${html(md(pendAnswer.text))}</span><span class="check pending"><span class="spin"></span></span></li>`);
+			if (isTextAnswer(pendAnswer)) $$renderer.push(`<!--[0--><li class="opt pending text-answer"><span class="k"></span><span class="opt-body"><div class="opt-topline"><span class="tag">Your answer</span><span class="opt-state pending">Sent · waiting</span></div>${html(md(pendAnswer.text))}</span><span class="check pending" aria-hidden="true"><span class="spin"></span></span></li>`);
 			else $$renderer.push("<!--[-1-->");
 			$$renderer.push(`<!--]--></ul>`);
 		} else $$renderer.push("<!--[-1-->");
@@ -383,7 +407,7 @@ function QuestionAnswer($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { q, d, rec, lk, onFreeInput, onStageText, onAcceptRec, onDefer, onReopen } = $$props;
 		if (!lk) {
-			$$renderer.push(`<!--[0--><div class="answer-row"><textarea id="free"${attr("placeholder", q.status === "answered" ? "Change your answer, or add nuance…" : (q.options || []).length ? "Free-text answer, if none of the options fit…" : "Your answer…")}>`);
+			$$renderer.push(`<!--[0--><div class="answer-row"><textarea id="free"${attr("aria-label", `Answer for question: ${q.title}`)}${attr("placeholder", q.status === "answered" ? "Change your answer, or add nuance…" : (q.options || []).length ? "Free-text answer, if none of the options fit…" : "Your answer…")}>`);
 			const $$body = escape_html(d.free || "");
 			if ($$body) $$renderer.push(`${$$body}`);
 			$$renderer.push(`</textarea> <button id="stage-text" type="button" title="Stage text (⌘↩)">Stage text</button></div> <div class="links">`);
@@ -401,24 +425,18 @@ function QuestionAnswer($$renderer, $$props) {
 function QuestionCrumb($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { q, onGo } = $$props;
-		$$renderer.push(`<!---->${escape_html(q.id.toUpperCase())} · round ${escape_html(q.round)}`);
+		$$renderer.push(`<span class="crumb-id">${escape_html(q.id.toUpperCase())}</span><span>Round ${escape_html(q.round)}</span>`);
 		if (q.deps && q.deps.length) {
-			$$renderer.push(`<!--[0--><span>after <!--[-->`);
+			$$renderer.push(`<!--[0--><span>After <!--[-->`);
 			const each_array = ensure_array_like(q.deps);
 			for (let i = 0, $$length = each_array.length; i < $$length; i++) {
 				let dep = each_array[i];
 				$$renderer.push(`<!---->${escape_html(i > 0 ? ", " : "")}<button type="button"${attr("data-go", dep)}>${escape_html(dep.toUpperCase())}</button>`);
 			}
 			$$renderer.push(`<!--]--></span>`);
-		} else $$renderer.push(`<!--[-1--><span>root</span>`);
-		$$renderer.push(`<!--]-->`);
+		} else $$renderer.push(`<!--[-1--><span>Root</span>`);
+		$$renderer.push(`<!--]--><span${attr_class(`q-status ${stringify(q.status)}`)}>${escape_html(q.status)}</span>`);
 		if (q.updated) $$renderer.push(`<!--[0--><span class="upd">recommendation updated</span>`);
-		else $$renderer.push("<!--[-1-->");
-		$$renderer.push(`<!--]-->`);
-		if (q.status === "deferred") $$renderer.push(`<!--[0--><span>deferred</span>`);
-		else $$renderer.push("<!--[-1-->");
-		$$renderer.push(`<!--]-->`);
-		if (q.status === "reopened") $$renderer.push(`<!--[0--><span>reopened</span>`);
 		else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]-->`);
 	});
