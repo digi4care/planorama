@@ -1330,11 +1330,12 @@ try {
       (await page.locator("#finish.ready").count()) === 0,
     );
     await page.locator(".item", { hasText: "Q3" }).click();
+    const procon = page.locator("aside").getByRole("table", { name: /^Pros and cons/ });
     check(
       "pros/cons table renders in the discussion panel, one row per option",
-      (await page.locator("aside table.procon tbody tr").count()) === 3 &&
-        (await page.locator("aside table.procon").textContent()).includes("Balanced") &&
-        (await page.locator("aside table.procon td.k.rec").textContent()) === "B",
+      (await procon.getByRole("rowheader").count()) === 3 &&
+        (await procon.textContent()).includes("Balanced") &&
+        (await procon.getByRole("rowheader", { name: /^B\s*Recommended$/ }).count()) === 1,
     );
     check(
       "explore button offers to explore again once a table exists (exploring state cleared by handled)",

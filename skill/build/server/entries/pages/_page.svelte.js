@@ -623,25 +623,25 @@ function ThreadMessages($$renderer, $$props) {
 		const each_array = ensure_array_like(thread);
 		for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) {
 			let m = each_array[$$index];
-			$$renderer.push(`<div${attr_class("msg", void 0, {
+			$$renderer.push(`<article${attr_class("msg", void 0, {
 				"agent": m.who === "agent",
 				"user": m.who !== "agent"
-			})}><div class="who">${escape_html(m.who)}${escape_html(m.at ? " · " + timeOf(m.at) : "")}</div><div class="text">${html(md(m.text))}</div></div>`);
+			})}><div class="who">${escape_html(m.who)}${escape_html(m.at ? " · " + timeOf(m.at) : "")}</div><div class="text">${html(md(m.text))}</div></article>`);
 		}
 		$$renderer.push(`<!--]--> <!--[-->`);
 		const each_array_1 = ensure_array_like(pendThread);
 		for (let $$index_1 = 0, $$length = each_array_1.length; $$index_1 < $$length; $$index_1++) {
 			let a = each_array_1[$$index_1];
-			$$renderer.push(`<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending</div><div class="text">${html(md(a.text))}</div></div>`);
+			$$renderer.push(`<article class="msg user pending"><div class="who"><span class="spin" aria-hidden="true"></span>you · sending</div><div class="text">${html(md(a.text))}</div></article>`);
 		}
 		$$renderer.push(`<!--]--> <!--[-->`);
 		const each_array_2 = ensure_array_like(stagedThread);
 		for (let i = 0, $$length = each_array_2.length; i < $$length; i++) {
 			let t = each_array_2[i];
-			$$renderer.push(`<div class="msg user staged"><div class="who">you · staged</div><div class="text">${html(md(t))}</div>`);
-			if (!locked) $$renderer.push(`<!--[0--><button type="button" class="rm"${attr("data-rm", rmAttr === "rm" ? i : void 0)}${attr("data-rmf", rmAttr === "rmf" ? i : void 0)} title="Remove">×</button>`);
+			$$renderer.push(`<article class="msg user staged"><div class="who">you · staged</div><div class="text">${html(md(t))}</div>`);
+			if (!locked) $$renderer.push(`<!--[0--><button type="button" class="rm"${attr("data-rm", rmAttr === "rm" ? i : void 0)}${attr("data-rmf", rmAttr === "rmf" ? i : void 0)}${attr("aria-label", `Remove staged message ${i + 1}`)} title="Remove staged message">×</button>`);
 			else $$renderer.push("<!--[-1-->");
-			$$renderer.push(`<!--]--></div>`);
+			$$renderer.push(`<!--]--></article>`);
 		}
 		$$renderer.push(`<!--]-->`);
 	});
@@ -650,11 +650,15 @@ function ThreadMessages($$renderer, $$props) {
 function ExploreTable($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { q, explore } = $$props;
-		$$renderer.push(`<div class="explore-head">Pros and cons${escape_html(explore.at ? " · " + timeOf(explore.at) : "")}</div> <table class="procon"><thead><tr><th></th><th>Pros</th><th>Cons</th></tr></thead><tbody><!--[-->`);
+		const recommended = derived(() => new Set(recKeys(q)));
+		$$renderer.push(`<section class="explore-result" aria-labelledby="explore-results-title"><h4 id="explore-results-title" class="explore-head">Pros and cons${escape_html(explore.at ? " · " + timeOf(explore.at) : "")}</h4> <table class="procon" aria-labelledby="explore-results-title"><thead><tr><th scope="col">Option</th><th scope="col">Pros</th><th scope="col">Cons</th></tr></thead><tbody><!--[-->`);
 		const each_array = ensure_array_like(explore.rows);
 		for (let $$index_2 = 0, $$length = each_array.length; $$index_2 < $$length; $$index_2++) {
 			let r = each_array[$$index_2];
-			$$renderer.push(`<tr><td${attr_class("k", void 0, { "rec": recKeys(q).includes(r.option) })}>${escape_html(r.option)}</td><td class="pro"><ul><!--[-->`);
+			$$renderer.push(`<tr><th scope="row"${attr_class("k", void 0, { "rec": recommended().has(r.option) })}>${escape_html(r.option)}`);
+			if (recommended().has(r.option)) $$renderer.push(`<!--[0--><span class="rec-mark">Recommended</span>`);
+			else $$renderer.push("<!--[-1-->");
+			$$renderer.push(`<!--]--></th><td class="pro"><ul><!--[-->`);
 			const each_array_1 = ensure_array_like(listOf(r.pros));
 			for (let $$index = 0, $$length = each_array_1.length; $$index < $$length; $$index++) {
 				let x = each_array_1[$$index];
@@ -668,14 +672,14 @@ function ExploreTable($$renderer, $$props) {
 			}
 			$$renderer.push(`<!--]--></ul></td></tr>`);
 		}
-		$$renderer.push(`<!--]--></tbody></table>`);
+		$$renderer.push(`<!--]--></tbody></table></section>`);
 	});
 }
 // src/lib/components/DiscussionPanel.svelte
 function DiscussionPanel($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { q, vm, onRemoveThread, onThreadInput, onStageThread } = $$props;
-		$$renderer.push(`<div class="head"><h3>Discussion</h3><div class="sub">${escape_html(q.id.toUpperCase())} · ${escape_html(q.title)}<span class="count">${escape_html(vm.countText)}</span></div></div> <div class="msgs">`);
+		$$renderer.push(`<div class="head"><h3>Discussion</h3><div class="sub">${escape_html(q.id.toUpperCase())} · ${escape_html(q.title)}<span class="count">${escape_html(vm.countText)}</span></div></div> <div class="msgs discussion-msgs">`);
 		if (vm.explore) {
 			$$renderer.push("<!--[0-->");
 			ExploreTable($$renderer, {
@@ -684,9 +688,9 @@ function DiscussionPanel($$renderer, $$props) {
 			});
 		} else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]--> `);
-		if (vm.exploring) $$renderer.push(`<!--[0--><div class="explore-wait"><span class="spin"></span> Exploring: the agent is writing a pros and cons table for this question.</div>`);
+		if (vm.exploring) $$renderer.push(`<!--[0--><div class="explore-wait" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span>Exploring: the agent is writing a pros and cons table for this question.</span></div>`);
 		else $$renderer.push("<!--[-1-->");
-		$$renderer.push(`<!--]--> `);
+		$$renderer.push(`<!--]--> <div class="thread-history" role="log"${attr("aria-label", `Discussion messages for ${q.id.toUpperCase()}`)} aria-live="polite" aria-relevant="additions">`);
 		ThreadMessages($$renderer, {
 			thread: vm.thread,
 			pendThread: vm.pendThread,
@@ -695,15 +699,18 @@ function DiscussionPanel($$renderer, $$props) {
 			rmAttr: "rm",
 			onRemove: (i) => onRemoveThread(q.id, i)
 		});
-		$$renderer.push(`<!----> `);
-		if (vm.empty) $$renderer.push(`<!--[0--><div class="empty-thread">Nothing yet. Ask anything about this question; the agent answers here on the next send.</div>`);
+		$$renderer.push(`<!----></div> `);
+		if (vm.empty) $$renderer.push(`<!--[0--><div class="empty-thread"><strong>Nothing yet.</strong><span>Ask anything about this question; the agent answers here on the next send.</span></div>`);
+		else $$renderer.push("<!--[-1-->");
+		$$renderer.push(`<!--]--> `);
+		if (vm.lk) $$renderer.push(`<!--[0--><div class="discussion-locked" role="status">This grill is finished.</div>`);
 		else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]--></div> `);
 		if (!vm.lk) {
-			$$renderer.push(`<!--[0--><div class="compose"><textarea id="thread-in"${attr("placeholder", `Dig deeper on ${stringify(q.id.toUpperCase())}…`)}>`);
+			$$renderer.push(`<!--[0--><div class="compose discussion-compose" role="group"${attr("aria-label", `Add to discussion for ${q.id.toUpperCase()}`)}><textarea id="thread-in"${attr("aria-label", `Dig deeper on ${q.id.toUpperCase()}…`)}${attr("placeholder", `Dig deeper on ${stringify(q.id.toUpperCase())}…`)}>`);
 			const $$body = escape_html(vm.d.thread || "");
 			if ($$body) $$renderer.push(`${$$body}`);
-			$$renderer.push(`</textarea><button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div>`);
+			$$renderer.push(`</textarea> <button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div>`);
 		} else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]-->`);
 	});

@@ -20,11 +20,11 @@
 </script>
 
 {#each thread as m}
-  <div class="msg" class:agent={m.who === "agent"} class:user={m.who !== "agent"}><div class="who">{m.who}{m.at ? " · " + timeOf(m.at) : ""}</div><div class="text">{@html md(m.text)}</div></div>
+  <article class="msg" class:agent={m.who === "agent"} class:user={m.who !== "agent"}><div class="who">{m.who}{m.at ? " · " + timeOf(m.at) : ""}</div><div class="text">{@html md(m.text)}</div></article>
 {/each}
 {#each pendThread as a}
-  <div class="msg user pending"><div class="who"><span class="spin"></span>you · sending</div><div class="text">{@html md(a.text)}</div></div>
+  <article class="msg user pending"><div class="who"><span class="spin" aria-hidden="true"></span>you · sending</div><div class="text">{@html md(a.text)}</div></article>
 {/each}
 {#each stagedThread as t, i}
-  <div class="msg user staged"><div class="who">you · staged</div><div class="text">{@html md(t)}</div>{#if !locked}<button type="button" class="rm" data-rm={rmAttr === "rm" ? i : undefined} data-rmf={rmAttr === "rmf" ? i : undefined} title="Remove" onclick={(e) => { e.preventDefault(); onRemove(i); }}>×</button>{/if}</div>
+  <article class="msg user staged"><div class="who">you · staged</div><div class="text">{@html md(t)}</div>{#if !locked}<button type="button" class="rm" data-rm={rmAttr === "rm" ? i : undefined} data-rmf={rmAttr === "rmf" ? i : undefined} aria-label={`Remove staged message ${i + 1}`} title="Remove staged message" onclick={(e) => { e.preventDefault(); onRemove(i); }}>×</button>{/if}</article>
 {/each}
