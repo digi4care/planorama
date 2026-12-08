@@ -1331,28 +1331,124 @@ aside .msgs {
   color: var(--ink-3);
   border-top: 1px solid var(--rule);
 }
+.discussion-msgs .msg {
+  position: relative;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-inline-start: 3px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.discussion-msgs .msg .who {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.discussion-msgs .msg.agent {
+  border-inline-start-color: var(--accent);
+  background: var(--accent-soft);
+}
+.discussion-msgs .msg.user .who {
+  color: var(--ink-2);
+}
+.discussion-msgs .msg.agent .who {
+  color: var(--accent);
+}
+.discussion-msgs .msg.staged {
+  padding-right: 48px;
+  border-color: var(--stage-line);
+  border-inline-start-color: var(--stage);
+  background: var(--stage-soft);
+}
+.discussion-msgs .msg.pending {
+  border-color: var(--stage-line);
+  border-inline-start-color: var(--stage);
+  background: var(--stage-soft);
+}
+.discussion-msgs .msg.pending .who {
+  color: var(--stage-text);
+}
+.discussion-msgs .msg.pending .text {
+  color: var(--ink-2);
+}
+.discussion-msgs .msg .text {
+  font-size: 14px;
+  white-space: pre-line;
+}
+.discussion-msgs .msg .rm {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid var(--stage-line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 18px;
+  line-height: 1;
+}
+.discussion-msgs .empty-thread {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 14px;
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.discussion-msgs .empty-thread strong {
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.discussion-locked {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--ink-2);
+  font-size: 13px;
+}
 .explore-head {
+  margin: 0;
   padding: 12px 0 6px;
+  border-top: 1px solid var(--rule);
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-3);
   font-weight: 600;
-  border-top: 1px solid var(--rule);
 }
 .explore-wait {
-  padding: 12px 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--stage-line);
+  border-radius: 8px;
+  background: var(--stage-soft);
   font-size: 13px;
   color: var(--stage-text);
-  border-top: 1px solid var(--rule);
 }
 .procon {
   width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 13px;
-  margin: 2px 0 10px;
+  margin: 2px 0 14px;
 }
 .procon th {
+  min-width: 0;
   text-align: left;
   font-size: 11px;
   letter-spacing: 0.06em;
@@ -1361,20 +1457,40 @@ aside .msgs {
   font-weight: 600;
   padding: 6px 8px 6px 0;
   border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.procon th:first-child {
+  width: 25%;
 }
 .procon td {
   vertical-align: top;
   padding: 8px 8px 8px 0;
   border-bottom: 1px solid var(--rule);
 }
-.procon td.k {
+.procon th.k {
+  vertical-align: top;
+  padding: 8px 8px 8px 0;
+  border-bottom: 1px solid var(--rule);
   font-family: var(--serif);
   font-size: 16px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
   color: var(--ink-2);
-  width: 28px;
 }
-.procon td.k.rec {
+.procon th.k.rec {
   color: var(--accent);
+}
+.procon .rec-mark {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--sans);
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 .procon ul {
   margin: 0;
@@ -1394,6 +1510,10 @@ aside .compose {
   border-top: 1px solid var(--rule);
   display: grid;
   gap: 8px;
+}
+aside .discussion-compose textarea {
+  min-width: 0;
+  min-height: 72px;
 }
 aside .compose button {
   justify-self: end;
@@ -1629,12 +1749,6 @@ footer .confirm {
   #stage-feedback,
   .links {
     scroll-margin-bottom: 160px;
-  }
-  /* tables scroll locally on narrow screens */
-  .procon {
-    display: block;
-    overflow-x: auto;
-    max-width: 100%;
   }
 
   /* Stack the free-text input and action to keep both usable at phone widths. */
