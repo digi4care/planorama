@@ -71,7 +71,7 @@ const fixture = () => ({
       title: "Current open question",
       body: "Pick one.",
       options: [
-        { k: "A", text: "Alpha" },
+        { k: "A", text: "Alpha [guide](https://example.com/option-guide)" },
         { k: "B", text: "Beta" },
         { k: "C", text: "Gamma" },
       ],
@@ -160,30 +160,99 @@ const contrast = (theme, fg, bg) =>
       const root = document.documentElement,
         was = root.dataset.theme;
       root.dataset.theme = theme;
-      const lum = ([sel, prop]) => {
-        const x = document.createElement("canvas").getContext("2d");
-        x.fillStyle = getComputedStyle(document.querySelector(sel))[prop];
+      const color = ([sel, prop]) => {
+        const value = getComputedStyle(document.querySelector(sel))[prop],
+          x = document.createElement("canvas").getContext("2d");
+        x.fillStyle = value;
         x.fillRect(0, 0, 1, 1);
-        const [r, g, b] = [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
-          v /= 255;
-          return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const pixel = x.getImageData(0, 0, 1, 1).data,
+          [r, g, b] = [pixel[0], pixel[1], pixel[2]].map((v) => {
+            v /= 255;
+            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          }),
+          hex = /^#([0-9a-f]{4}|[0-9a-f]{8})$/i.exec(value),
+          fn = /^[-\w]+\((.*)\)$/s.exec(value),
+          slashAlpha = fn && /\/\s*([^)]+)\s*$/.exec(fn[1])?.[1].trim(),
+          commaParts = fn?.[1].split(","),
+          explicitAlpha = hex
+            ? hex[1].slice(hex[1].length === 4 ? 3 : 6)
+            : (slashAlpha ?? (commaParts?.length === 4 ? commaParts[3].trim() : null)),
+          alpha = hex
+            ? Number.parseInt(explicitAlpha, 16) / (explicitAlpha.length === 1 ? 15 : 255)
+            : explicitAlpha === null
+              ? value.toLowerCase() === "transparent"
+                ? 0
+                : 1
+              : explicitAlpha.endsWith("%")
+                ? Number.parseFloat(explicitAlpha) / 100
+                : Number(explicitAlpha);
+        return {
+          luminance: 0.2126 * r + 0.7152 * g + 0.0722 * b,
+          opaque: pixel[3] === 255 && alpha === 1,
+        };
       };
-      const a = lum(fg),
-        b = lum(bg);
+      const opacity = (sel) => {
+        let value = 1;
+        for (let el = document.querySelector(sel); el; el = el.parentElement)
+          value *= Number(getComputedStyle(el).opacity);
+        return value;
+      };
+      const foreground = color(fg),
+        background = color(bg),
+        ratio =
+          (Math.max(foreground.luminance, background.luminance) + 0.05) /
+          (Math.min(foreground.luminance, background.luminance) + 0.05),
+        fgOpacity = opacity(fg[0]),
+        bgOpacity = opacity(bg[0]);
       root.dataset.theme = was;
-      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      return {
+        ratio:
+          fgOpacity === 1 && bgOpacity === 1 && foreground.opaque && background.opaque
+            ? ratio
+            : null,
+        fgOpacity,
+        bgOpacity,
+        fgColorOpaque: foreground.opaque,
+        bgColorOpaque: background.opaque,
+      };
     },
     [theme, fg, bg],
   );
 const readable = async (fg, bg, min) => {
   const r = [await contrast("light", fg, bg), await contrast("dark", fg, bg)];
+  const result = (x) =>
+    x.ratio === null
+      ? `not rendered over opaque colors (foreground ${x.fgColorOpaque ? "opaque" : "non-opaque"}, background ${x.bgColorOpaque ? "opaque" : "non-opaque"}; ancestor opacity ${x.fgOpacity.toFixed(2)}/${x.bgOpacity.toFixed(2)})`
+      : `${x.ratio.toFixed(2)}:1`;
   return {
-    ok: r.every((x) => x >= min),
-    extra: `light ${r[0].toFixed(2)}:1, dark ${r[1].toFixed(2)}:1, need ${min}:1`,
+    ok: r.every((x) => x.ratio !== null && x.ratio >= min),
+    extra: `light ${result(r[0])}, dark ${result(r[1])}, need ${min}:1`,
   };
 };
+const themeColor = (theme, sel, prop) =>
+  page.evaluate(
+    ([theme, sel, prop]) => {
+      const root = document.documentElement,
+        was = root.dataset.theme;
+      root.dataset.theme = theme;
+      const element = document.querySelector(sel);
+      let value;
+      if (prop.startsWith("--")) {
+        const probe = document.createElement("span");
+        probe.style.position = "fixed";
+        probe.style.visibility = "hidden";
+        probe.style.color = `var(${prop})`;
+        document.body.appendChild(probe);
+        value = getComputedStyle(probe).color;
+        probe.remove();
+      } else {
+        value = getComputedStyle(element)[prop];
+      }
+      root.dataset.theme = was;
+      return value;
+    },
+    [theme, sel, prop],
+  );
 
 let s,
   cr,
@@ -454,31 +523,218 @@ try {
         (await htmlOption.textContent()).includes("<b>option HTML</b>"),
     );
     await page.locator(".item", { hasText: "Q3" }).click();
-
-    await page.locator(".opt.rec").click();
-    await page.waitForFunction(() => {
-      const option = document.querySelector(".opt:not(.staged)");
-      const why = document.querySelector(".why");
+    const optionAButton = page.getByRole("button", { name: "Option A", exact: true });
+    const optionALink = page.getByRole("link", { name: "guide", exact: true });
+    const optionHref = "https://example.com/option-guide";
+    check(
+      "option selection is a named native button with a separate markdown link",
+      (await optionAButton.count()) === 1 &&
+        (await optionALink.count()) === 1 &&
+        (await optionAButton.getAttribute("aria-pressed")) === "false" &&
+        (await optionAButton.isEnabled()) &&
+        (await optionAButton.evaluate((button) => {
+          const row = button.closest(".opt"),
+            description = document.getElementById(button.getAttribute("aria-describedby")),
+            link = row?.querySelector("a");
+          return (
+            button.tagName === "BUTTON" &&
+            button.type === "button" &&
+            button.parentElement === row &&
+            description?.parentElement === row &&
+            description.textContent.includes("Alpha") &&
+            description.textContent.includes("guide") &&
+            description.contains(link) &&
+            !button.contains(link) &&
+            link.closest("button") === null
+          );
+        })) &&
+        (await optionALink.getAttribute("target")) === "_blank" &&
+        (await optionALink.getAttribute("rel")) === "noopener noreferrer",
+    );
+    assert.equal(
+      await optionAButton.count(),
+      1,
+      "expected the open question's Option A to render as a native .opt-select button",
+    );
+    await optionAButton.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    const visibleOptionFocus = await optionAButton.evaluate((button) => {
+      const style = getComputedStyle(button);
       return (
-        option &&
-        why &&
-        Number(getComputedStyle(option).opacity) < 0.6 &&
-        Number(getComputedStyle(why).opacity) < 0.6
+        button === document.activeElement &&
+        button.matches(":focus-visible") &&
+        style.outlineStyle !== "none" &&
+        parseFloat(style.outlineWidth) >= 2
       );
     });
-    check(
-      "staging an option dims the rest of the card, the picked box stays full",
-      (await page.locator(".card.picked").count()) === 1 &&
-        (await page.locator(".opt.staged").evaluate((el) => getComputedStyle(el).opacity)) ===
-          "1" &&
-        Number(
-          await page
-            .locator(".opt:not(.staged)")
-            .first()
-            .evaluate((el) => getComputedStyle(el).opacity),
-        ) < 0.6 &&
-        Number(await page.locator(".why").evaluate((el) => getComputedStyle(el).opacity)) < 0.6,
+    cr = await readable(
+      ['.opt[data-opt="A"] .opt-select', "outlineColor"],
+      ['.opt[data-opt="A"]', "backgroundColor"],
+      3,
     );
+    check(
+      "keyboard focus on an option button has a visible AA indicator in both themes",
+      visibleOptionFocus && cr.ok,
+      cr.extra,
+    );
+    await page.keyboard.press("Tab");
+    check(
+      "Tab reaches the markdown option link separately",
+      await optionALink.evaluate((link) => link === document.activeElement),
+    );
+    await page.context().route(optionHref, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: "<!doctype html><title>option link fixture</title>",
+      }),
+    );
+    const keyboardLinkPopupPromise = page.context().waitForEvent("page");
+    await page.keyboard.press("Enter");
+    const keyboardLinkPopup = await keyboardLinkPopupPromise;
+    check(
+      "Enter activates the option link without selecting its option",
+      keyboardLinkPopup.url() === optionHref &&
+        (await page.locator(".opt.staged").count()) === 0,
+      keyboardLinkPopup.url(),
+    );
+    await keyboardLinkPopup.close();
+    const pointerLinkPopupPromise = page.context().waitForEvent("page");
+    await optionALink.click();
+    const pointerLinkPopup = await pointerLinkPopupPromise;
+    check(
+      "pointer link activation does not select its option",
+      pointerLinkPopup.url() === optionHref &&
+        (await page.locator(".opt.staged").count()) === 0,
+      pointerLinkPopup.url(),
+    );
+    await pointerLinkPopup.close();
+    await optionAButton.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      () => document.querySelector('.opt.staged[data-opt="A"] .opt-select')?.getAttribute("aria-pressed") === "true",
+    );
+    check(
+      "Enter stages an option through its keyboard button",
+      (await page.locator(".opt.staged[data-opt='A']").count()) === 1 &&
+        (await optionAButton.getAttribute("aria-pressed")) === "true",
+    );
+    await page.locator("#clear-staged").click();
+    await optionAButton.focus();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(
+      () => document.querySelector('.opt.staged[data-opt="A"] .opt-select')?.getAttribute("aria-pressed") === "true",
+    );
+    check(
+      "Space stages an option through its keyboard button",
+      (await page.locator(".opt.staged[data-opt='A']").count()) === 1 &&
+        (await optionAButton.getAttribute("aria-pressed")) === "true",
+    );
+    await page.locator("#clear-staged").click();
+    await page.locator(".opt.rec").click();
+    await page.waitForFunction(
+      () => document.querySelector(".card.picked .opt.staged") && document.querySelector(".card.picked .why"),
+    );
+    const mutedColors = await Promise.all(
+      ["light", "dark"].map(async (theme) => {
+        const [
+          ink2,
+          ink3,
+          ink,
+          body,
+          why,
+          optionText,
+          optionKey,
+          answerText,
+          stageButtonText,
+        ] = await Promise.all([
+          themeColor(theme, ":root", "--ink-2"),
+          themeColor(theme, ":root", "--ink-3"),
+          themeColor(theme, ":root", "--ink"),
+          themeColor(theme, ".card.picked .body", "color"),
+          themeColor(theme, ".card.picked .why", "color"),
+          themeColor(theme, ".card.picked .opt:not(.staged) .opt-body", "color"),
+          themeColor(theme, ".card.picked .opt:not(.staged) .k", "color"),
+          themeColor(theme, "#free", "color"),
+          themeColor(theme, "#stage-text", "color"),
+        ]);
+        return {
+          theme,
+          body: body === ink2,
+          why: why === ink2,
+          optionText: optionText === ink2,
+          optionKey: optionKey === ink3,
+          stagedText: (await themeColor(theme, ".opt.staged .opt-body", "color")) !== ink2,
+          answerRow: answerText === ink && stageButtonText === ink,
+          unmuted: ink !== ink2,
+        };
+      }),
+    );
+    check(
+      "staging deemphasizes non-selected content by color while the staged option stays emphasized",
+      (await page.locator(".card.picked").count()) === 1 &&
+        (await page.locator(".opt.staged").count()) === 1 &&
+        (await page.locator('.opt.staged .opt-select').getAttribute("aria-pressed")) === "true" &&
+        (await page.locator('.opt:not(.staged) .opt-select').first().getAttribute("aria-pressed")) ===
+          "false" &&
+        mutedColors.every(
+          (x) =>
+            x.body &&
+            x.why &&
+            x.optionText &&
+            x.optionKey &&
+            x.stagedText &&
+            x.answerRow &&
+            x.unmuted,
+        ),
+      JSON.stringify(mutedColors),
+    );
+    for (const [label, fg, bg] of [
+      ["picked question text", [".card.picked .body", "color"], [".card", "backgroundColor"]],
+      ["picked recommendation text", [".card.picked .why", "color"], [".card", "backgroundColor"]],
+      ["picked recommendation cue", [".card.picked .why b", "color"], [".card", "backgroundColor"]],
+      [
+        "non-selected option text",
+        [".card.picked .opt:not(.staged) .opt-body", "color"],
+        [".card.picked .opt:not(.staged)", "backgroundColor"],
+      ],
+      [
+        "non-selected option key",
+        [".card.picked .opt:not(.staged) .k", "color"],
+        [".card.picked .opt:not(.staged)", "backgroundColor"],
+      ],
+      [
+        "non-selected option link",
+        [".card.picked .opt:not(.staged) .opt-body a", "color"],
+        [".card.picked .opt:not(.staged)", "backgroundColor"],
+      ],
+      ["staged option text", [".opt.staged .opt-body", "color"], [".opt.staged", "backgroundColor"]],
+      ["staged status line", [".staged-line", "color"], [".card", "backgroundColor"]],
+      ["answer-row text input", ["#free", "color"], ["#free", "backgroundColor"]],
+      ["answer-row Stage text button", ["#stage-text", "color"], ["#stage-text", "backgroundColor"]],
+    ]) {
+      cr = await readable(fg, bg, 4.5);
+      check(`${label} keeps 4.5:1 contrast without ancestor opacity in both themes`, cr.ok, cr.extra);
+    }
+    for (const [label, fg, bg] of [
+      [
+        "non-selected option boundary",
+        [".card.picked .opt:not(.staged)", "borderTopColor"],
+        [".card.picked .opt:not(.staged)", "backgroundColor"],
+      ],
+      ["staged option boundary", [".opt.staged", "borderTopColor"], [".opt.staged", "backgroundColor"]],
+    ]) {
+      cr = await readable(fg, bg, 3);
+      check(`${label} keeps 3:1 contrast without ancestor opacity in both themes`, cr.ok, cr.extra);
+    }
+    await optionAButton.focus();
+    check(
+      "keyboard focus restores non-selected option text emphasis",
+      (await themeColor("light", ".card.picked .opt:not(.staged) .opt-body", "color")) ===
+        (await themeColor("light", ":root", "--ink")),
+    );
+
     await page.locator("#thread-in").fill("Would Alpha be simpler?");
     await page.locator("#stage-thread").click();
     check("staged count 2", (await page.locator("#send").textContent()) === "Send 2 to Agent");
@@ -639,6 +895,7 @@ try {
       "chosen option is filled green with a circle check on the right, no Answered line",
       (await page.locator(".opt.chosen").count()) === 1 &&
         (await page.locator(".opt.chosen .k").textContent()) === "B" &&
+        (await page.locator(".opt.chosen .opt-select").getAttribute("aria-pressed")) === "true" &&
         (await page.locator(".opt.chosen .check svg circle").isVisible()) &&
         (await page.locator(".opt.rec .check").isHidden()) &&
         (await page.locator(".answered-line").count()) === 0,
@@ -648,12 +905,52 @@ try {
       (await page.locator(".opt.chosen").evaluate((el) => getComputedStyle(el).backgroundColor)) ===
         "rgb(227, 238, 229)",
     );
+    const answeredMutedTokens = (
+      await Promise.all(
+        ["light", "dark"].map(async (theme) => {
+          const [ink2, ink3, text, key, tag] = await Promise.all([
+            themeColor(theme, ":root", "--ink-2"),
+            themeColor(theme, ":root", "--ink-3"),
+            themeColor(theme, ".opt.rec .opt-body", "color"),
+            themeColor(theme, ".opt.rec .k", "color"),
+            themeColor(theme, ".opt.rec .tag", "color"),
+          ]);
+          return text === ink2 && key === ink3 && tag === ink3;
+        }),
+      )
+    ).every(Boolean);
+    const answeredRecContrast = await readable(
+      [".opt.rec .opt-body", "color"],
+      [".opt.rec", "backgroundColor"],
+      4.5,
+    );
+    const chosenOptionContrast = await readable(
+      [".opt.chosen .opt-body", "color"],
+      [".opt.chosen", "backgroundColor"],
+      4.5,
+    );
+    const answeredTagContrast = await readable(
+      [".opt.rec .tag", "color"],
+      [".opt.rec", "backgroundColor"],
+      4.5,
+    );
+    const reopenButtonContrast = await readable(
+      [".card.picked .links button", "color"],
+      [".card.picked", "backgroundColor"],
+      4.5,
+    );
     check(
-      "answered card dims everything but the chosen box",
+      "answered card keeps the chosen option emphasized and the non-chosen option muted",
       (await page.locator(".card.picked").count()) === 1 &&
-        Number(await page.locator(".opt.rec").evaluate((el) => getComputedStyle(el).opacity)) <
-          0.6 &&
-        (await page.locator(".opt.chosen").evaluate((el) => getComputedStyle(el).opacity)) === "1",
+        (await page.locator(".opt.chosen").count()) === 1 &&
+        (await page.locator(".opt.chosen .opt-select").getAttribute("aria-pressed")) === "true" &&
+        (await page.locator(".opt.rec .opt-select").getAttribute("aria-pressed")) === "false" &&
+        answeredMutedTokens &&
+        answeredRecContrast.ok &&
+        chosenOptionContrast.ok &&
+        answeredTagContrast.ok &&
+        reopenButtonContrast.ok,
+      `${answeredRecContrast.extra}; chosen ${chosenOptionContrast.extra}; tag ${answeredTagContrast.extra}; action ${reopenButtonContrast.extra}`,
     );
     check(
       "sidebar shows a circle check for answered questions",
@@ -909,9 +1206,30 @@ try {
     );
     await page.locator(".item", { hasText: "Q3" }).click();
     check(
-      "pending answer shown on the sent option with a spinner",
-      (await page.locator(".opt.pending[data-opt='B'] .check .spin").count()) === 1,
+      "pending answer shown on the sent option with a spinner and pressed state",
+      (await page.locator(".opt.pending[data-opt='B'] .check .spin").count()) === 1 &&
+        (await page
+          .locator(".opt.pending[data-opt='B'] .opt-select")
+          .getAttribute("aria-pressed")) === "true",
     );
+    cr = await readable(
+      [".opt.pending .opt-body", "color"],
+      [".opt.pending", "backgroundColor"],
+      4.5,
+    );
+    check("pending option text remains AA-readable in both themes", cr.ok, cr.extra);
+    cr = await readable(
+      [".opt.pending .k", "color"],
+      [".opt.pending", "backgroundColor"],
+      4.5,
+    );
+    check("pending option key remains AA-readable in both themes", cr.ok, cr.extra);
+    cr = await readable(
+      [".opt.pending", "borderTopColor"],
+      [".opt.pending", "backgroundColor"],
+      3,
+    );
+    check("pending option boundary remains meaningful in both themes", cr.ok, cr.extra);
     check(
       "footer sent note carries a spinner",
       (await page.locator("#staged-list .sent .spin").count()) === 1,
@@ -1429,10 +1747,11 @@ try {
       );
     await page.locator("#visualize").click();
     check(
-      "staging locked when finished",
+      "staging locked when finished, including disabled option buttons",
       (await page.locator("#free").count()) === 0 &&
         (await page.locator("#thread-in").count()) === 0 &&
-        (await page.locator("#finish").count()) === 0,
+        (await page.locator("#finish").count()) === 0 &&
+        (await page.locator(".opt-select").first().isDisabled()),
     );
 
     // multi question: options toggle into a set, the recommendation is a set, the send carries options
@@ -1484,6 +1803,27 @@ try {
         (await page.locator(".opt.rec").count()) === 2 &&
         (await page.locator(".why b").textContent()) === "Why A + C.",
     );
+    const multiAButton = page.locator('.opt[data-opt="A"] .opt-select');
+    const multiCButton = page.locator('.opt[data-opt="C"] .opt-select');
+    await multiAButton.focus();
+    await page.keyboard.press("Enter");
+    await multiCButton.focus();
+    await page.keyboard.press("Space");
+    check(
+      "multi: Enter and Space stage two options with pressed states",
+      (await page.locator(".opt.staged").count()) === 2 &&
+        (await multiAButton.getAttribute("aria-pressed")) === "true" &&
+        (await multiCButton.getAttribute("aria-pressed")) === "true",
+    );
+    await multiAButton.focus();
+    await page.keyboard.press("Space");
+    check(
+      "multi: Space toggles one option off without changing the other",
+      (await page.locator(".opt.staged").count()) === 1 &&
+        (await multiAButton.getAttribute("aria-pressed")) === "false" &&
+        (await multiCButton.getAttribute("aria-pressed")) === "true",
+    );
+    await page.locator("#clear-staged").click();
     await page.locator('.opt[data-opt="A"]').click();
     await page.locator('.opt[data-opt="B"]').click();
     check(
@@ -2141,16 +2481,30 @@ try {
   q9.answer = { kind: "accept", option: "B" };
   writeState(s);
   await page.locator('.item[data-q="q13"]').click();
+  const doneSwordColors = [];
+  for (const theme of ["light", "dark"]) {
+    const [done, active, ink3, taste] = await Promise.all([
+      colorIn(theme, '.item[data-q="q9"] .sword', "color"),
+      colorIn(theme, '.item[data-q="q10"] .sword', "color"),
+      themeColor(theme, ":root", "--ink-3"),
+      themeColor(theme, ":root", "--taste"),
+    ]);
+    doneSwordColors.push(done === ink3 && active === taste);
+  }
+  const doneSwordContrast = await readable(
+    ['.item[data-q="q9"] .sword', "color"],
+    ["body", "backgroundColor"],
+    4.5,
+  );
+  const activeSwordContrast = await readable(
+    ['.item[data-q="q10"] .sword', "color"],
+    ["body", "backgroundColor"],
+    4.5,
+  );
   check(
-    "levels: an answered row's level word fades with the rest of the settled work",
-    Number(
-      await page
-        .locator('.item[data-q="q9"] .sword')
-        .evaluate((el) => getComputedStyle(el).opacity),
-    ) < 0.6 &&
-      (await page
-        .locator('.item[data-q="q10"] .sword')
-        .evaluate((el) => getComputedStyle(el).opacity)) === "1",
+    "levels: completed words use readable muted color while active words retain emphasis",
+    doneSwordColors.every(Boolean) && doneSwordContrast.ok && activeSwordContrast.ok,
+    `${doneSwordContrast.extra}; active ${activeSwordContrast.extra}`,
   );
   check(
     "axes: a replaced axis set shows its own names; a key outside the set is ignored",
