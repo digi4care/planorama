@@ -1,169 +1,258 @@
-# grill-with-ui — design (decided 2026-09-06)
+---
+name: grill-with-ui
+description: Warm, restrained, editorial design system for the grill-with-ui browser app ("The Warm Decision Desk").
+colors:
+  paper: "light-dark(#f7f4ee, #16130f)"
+  panel: "light-dark(#ffffff, #1e1a15)"
+  ink: "light-dark(#1f1c18, #ece7dd)"
+  ink-muted: "light-dark(#625b51, #b3aa9c)"
+  ink-faint: "light-dark(#9a9285, #7d7568)"
+  rule: "light-dark(#e6e0d4, #322c24)"
+  hover: "light-dark(#efebe3, #2a241d)"
+  accent: "light-dark(#9a3a26, #d9d1c3)"
+  accent-soft: "light-dark(#fbefeb, #2c2720)"
+  accent-line: "light-dark(#e7c9c0, #4a4238)"
+  ok: "light-dark(#3d6b4a, #7fb08d)"
+  ok-soft: "light-dark(#e3eee5, #1f2b22)"
+  ok-deep: "light-dark(#2f5a3b, #6ea07c)"
+  ok-pulse: "light-dark(#7fb08d, #a9d6b6)"
+  stage: "light-dark(#b8791f, #d9a441)"
+  stage-soft: "light-dark(#f8ecd2, #2e2616)"
+  stage-line: "light-dark(#ecd6ae, #4a3a1c)"
+  warn-soft: "light-dark(#fbe9e4, #38211b)"
+  on-fill: "light-dark(#ffffff, #16130f)"
+  careful: "light-dark(#9a3a26, #e0785c)"
+  careful-soft: "light-dark(#fbefeb, #38211b)"
+  careful-line: "light-dark(#e7c9c0, #5a2e24)"
+  taste: "light-dark(#5d4a86, #b4a2e0)"
+  taste-soft: "light-dark(#f1edf7, #251f33)"
+  taste-line: "light-dark(#d6cde6, #3d3352)"
+  check-ink: "light-dark(#7f5413, #e0b45a)"
+  skim-ink: "light-dark(#625b51, #b3aa9c)"
+  chip-green-bg: "light-dark(#e3eee5, #1f2b22)"
+  chip-green-ink: "light-dark(#2f5a3b, #8fc29d)"
+  chip-green-line: "light-dark(#c7dccb, #2f4a36)"
+  chip-amber-bg: "light-dark(#f8ecd2, #2e2616)"
+  chip-amber-ink: "light-dark(#7f5413, #e0b45a)"
+  chip-amber-line: "light-dark(#ead3a2, #4a3a1c)"
+  chip-red-bg: "light-dark(#fbe4dd, #38211b)"
+  chip-red-ink: "light-dark(#9a3a26, #ec8b72)"
+  chip-red-line: "light-dark(#f0c7bb, #5a2e24)"
+typography:
+  display:
+    fontFamily: "\"Iowan Old Style\", Charter, Georgia, serif"
+    fontSize: "30px"
+    fontWeight: 500
+    lineHeight: 1.15
+  title:
+    fontFamily: "\"Iowan Old Style\", Charter, Georgia, serif"
+    fontSize: "20px"
+    fontWeight: 500
+  body:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, Arial, sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, Arial, sans-serif"
+    fontSize: "13px"
+    fontWeight: 500
+rounded:
+  sm: "6px"
+  md: "8px"
+components:
+  button:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: "9px 14px"
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-fill}"
+    rounded: "{rounded.md}"
+    padding: "9px 14px"
+  textarea:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: "10px 12px"
+---
 
-A grilling interview whose questions live on a local browser page instead of the terminal:
-every question visible, each with its recommendation, answerable individually, with a
-per-question discussion thread that keeps the whole session's context. Grilled
-decision-by-decision on 2026-09-06 (14 questions). Six decisions below are **locked**
-(hard to reverse, surprising without context, a real trade-off); the rest are routine
-choices that can move without a re-grill.
+# Design System: grill-with-ui
 
-## Terms
+<!-- impeccable:design-map -->
+Full archive: `.impeccable/design-full.md` (read a section when you need its detail)
 
-- **Round**: one agent turn's worth of new questions, i.e. the current frontier.
-  _Avoid_: batch, wave.
-- **Frontier**: the questions whose prerequisites are all settled and can be asked now.
-  _Avoid_: queue, next up.
-- **Send**: one press of "Send to Agent"; every staged action ships as a single event and
-  one agent turn. _Avoid_: submit, reply.
-- **Staged action**: something done on the page (option picked, recommendation accepted,
-  free-text answer, thread message, reopen, defer) that has not been sent yet. Lives in the
-  browser until Send; must survive a reload.
-- **Durable decision**: passes all three gates (hard to reverse, surprising without context,
-  real trade-off). Goes under "Locked decisions" in the generated doc. _Avoid_: ADR.
-- **Session folder**: the per-grill directory under the user's home holding
-  `state.json`, `events.jsonl`, and the target doc path.
+## Overview
 
-## Why
+**Creative North Star: "The Warm Decision Desk"**
 
-A long grill in the terminal has no navigation: digging deeper on one question means
-scrolling back through the whole transcript, and there is no way to answer an earlier
-question without losing your place. The existing `grilling` skill is a four-line prompt;
-nothing in the skills directory offers a UI. The fix is a page that lays the questions out,
-shows the recommendation at a glance, lets each one be answered or discussed in place, and
-keeps one Claude session behind it so nothing is ever out of context.
+A grilling interview whose questions live on a local browser page instead of the terminal: every question visible, each with its recommendation, answerable individually, with a per-question discussion thread that keeps the whole session's context. The visual system is warm, restrained, and editorial — warm paper and ink surfaces, serif headings over a system sans body, and a single terracotta accent used sparingly. Light and dark themes share the same structure; dark mode moves to charcoal/brown surfaces with a quieter neutral accent. Status is carried by green (answered/ok), amber (staged/waiting), and red (decide carefully / poor rating) in addition to text, never by color alone.
 
-## Locked decisions (don't re-litigate)
+**Key Characteristics:**
 
-1. **Surface: a local browser app** (Q1). A tiny server bundled in the skill folder serves a
-   page; state is file-based. The terminal stays a parallel input channel. Rejected: a
-   read-only side-panel render (no way to answer), an MCP app panel (Claude Code has none),
-   a TUI (does not fix scrollback).
+- Warm paper/ink palette with restrained terracotta, sage, and amber accents.
+- Serif headings (`Iowan Old Style`/`Charter`/`Georgia`) over a platform sans body.
+- Flat, tonal depth: no decorative shadows; surfaces separate by tone and 1px rules.
+- Restrained, familiar, native-feeling controls (8px radius, 1px borders).
+- System/Light/Dark theme control with persisted preference.
+- Reduced-motion safe: progress indicators fade rather than freeze.
 
-2. **Two files, split ownership** (Q2). `state.json` is written **only by the agent**
-   (questions, recommendations, thread replies, statuses, agent status). `events.jsonl` is
-   appended **only by the web app**, one line per Send. Nobody writes the other's file, so
-   there are no locks and no half-written JSON reads. The page polls `state.json`; how the
-   agent receives each event line depends on its listening mode (see `SKILL.md`).
+## Colors
 
-3. **The server is the monitor** (Q7). The skill opens one persistent Monitor whose command
-   *is* the server. It serves the page, appends each Send to `events.jsonl`, and prints the
-   same line to stdout, which is what wakes Claude. It lives exactly as long as the monitor:
-   killed at session end or by Finish. Nothing to orphan. Verified 2026-09-06: a Monitor
-   event wakes an idle session waiting on the user; a backgrounded shell exiting does not.
+The palette is warm paper and ink, with terracotta as the primary accent, sage green for success/answered, and amber for staged/waiting. In dark mode the accent becomes a quiet neutral off-white and red is reserved for "decide carefully" or poor ratings.
 
-4. **One Claude session; threads are labeled messages** (Q4). A thread reply arrives in the
-   same session tagged with its question id. "Not losing context" is automatic because
-   nothing is separate under the hood. Rejected: a subagent per thread, which loses exactly
-   the context the feature exists to keep.
+### Primary
 
-5. **Finish writes the exhaustive topic design doc, with two borrows** (Q8, Q9). The doc
-   path is asked once at start (default: the project's docs folder, slug from the topic).
-   Borrowed from Matt Pocock's domain-modeling skill: a per-decision **durable** flag
-   (three gates) that splits "Locked decisions" from "Routine choices", and a **Terms**
-   section with _Avoid_ lists at the top. Not borrowed: repo-wide `CONTEXT.md` and sparse
-   `docs/adr/` files. Those can become an opt-in flag later without a schema change.
+- **Terracotta Accent** (light-dark(#9a3a26, #d9d1c3)): Primary accent for links, selected question nav, recommendation borders, and primary actions. Used sparingly; its rarity is the point.
 
-6. **Session state lives under the user's home, never in the repo** (Q10). Keyed by the git
-   common root (so every worktree of a project sees the same sessions) with the working
-   directory as the fallback outside git. Zero repo changes for adopters; nothing to
-   gitignore; resume lists the project's unfinished sessions.
+### Secondary
 
-## Routine choices
+- **Sage Green** (light-dark(#3d6b4a, #7fb08d)): Answered/success state, chosen options, pro-list markers.
 
-- **Turn model: batch Send** (Q3 lead-in). The page is a staging area; one press ships every
-  staged action as one event line and one agent turn. The page shows "agent working /
-  agent waiting" from `state.json`.
-- **Up to a few new questions per turn when independent** (Q3, chosen against the
-  recommendation of one). Mitigations: each question records its prerequisites; when an
-  answer changes the recommendation on a still-open question, the agent rewrites it in
-  place and the page marks it "updated".
-- **Structured question cards** (Q5): title, body, lettered options, recommendation pointing
-  at one option (free text when there are none), one-paragraph rationale. Answer by option
-  click, one-click Accept, or free text. Thread box separate. Statuses: open, answered,
-  deferred, reopened.
-- **Terminal prints one status line per turn** (Q6), plus the URL on the first turn.
-  Terminal typing still works and is recorded into `state.json` as the answer to the
-  current question when unambiguous, otherwise the agent asks which question.
-- **Plain Node, no dependencies, no build step** (Q11). One server script on `node:http`
-  and `node:fs`, one self-contained HTML page (vanilla JS/CSS). Claude Code already
-  requires Node, so every adopter has it.
-- **Self-contained skill** (Q12): its own interview prompt (the frontier-per-round form of
-  grilling, matching Q3) plus the page protocol. `grilling` and `grill-me` stay untouched as
-  the terminal fallback. Developed in its own repo (`~/Projects/grill-with-ui`), symlinked
-  into `~/.claude/skills/`, publishable later via skills.sh and as a Claude Code plugin.
-- **Wait mode in v1** (Q13): agents without a persistent Monitor use the
-  [wait-mode protocol](../SKILL.md#wait-mode-agents-without-a-monitor-tool).
-- **Fonts: system stack only** (spike grill Q1, 2026-09-06). A serif stack for headings
-  (Iowan Old Style, Charter, Georgia) and the platform sans for body. No network, no binary
-  font files in the skill. Bundling woff2 is the answer only if the exact typeface becomes
-  part of the product's identity.
-- **Send is disabled while the agent is working** (spike grill Q2). Staged actions keep
-  accumulating on the page and ship as one event when the agent is back, so there is one
-  event per turn and no round gets rewritten under the user's hands.
-- **Stuck-agent recovery on the page** (spike grill Q3). The page shows "working since
-  HH:MM" with a live counter; after 5 minutes of working it re-enables Send with a note that
-  the agent may not be listening. The agent reconciles when it returns.
-- **Resume replays missed sends** (spike grill Q4). Before opening the monitor, resume reads
-  every `events.jsonl` line with `seq` greater than `agent.handled`, applies them in one
-  turn, then continues. `agent.handled` is written on every turn for exactly this.
-- **Resume reuses the last port when it can** (spike grill Q5). `serve` remembers its port in
-  `server.json` and tries it first, falling back to ephemeral; an already-open tab just
-  resumes polling. If the port moved, the tab says so and points at the terminal.
-- **Spike first** (Q14): minimal server + one-textarea page + a stub prompt holding only
-  the event rule, one real round, before cards/threads/Finish are built.
-- **The agent writes `state.json` through `patch`, never whole** (2026-09-18). Rewriting
-  the whole file on every Send put the entire state into the agent's transcript as output
-  each turn; real grills reach 55–66 KB (~15k tokens) after 11–20 sends, so each send cost
-  more than the last. `node server.mjs patch --session DIR` reads a JSON patch shaped like
-  the state (on stdin, or `--file`), merges it (null deletes; `agent`/`visual` one level;
-  questions by `id`, an unknown id needs a `title`; threads and `visual.queued` append;
-  terms by `term`; anything else replaced), validates the result, and renames a temp file
-  over the old one, so the page still sees one consistent update per patch and the
-  send's answers, next round, and `agent.handled` still land together. It prints one short
-  line, never the state. Measured on the largest real grill (62 KB, 20 sends): one typical
-  send (an answer, a thread reply, a new question, the handled bump) is a 3.0 KB patch
-  against a 64.7 KB whole file. Incoming Sends were already diffs; this makes the outgoing
-  side one too. Locked decision 2 still holds: the agent is the only writer.
+### Tertiary
 
-## Verified facts (2026-09-06)
+- **Amber Stage** (light-dark(#b8791f, #d9a441)): Staged answers, pending sends, updated recommendations, and waiting status.
 
-- Monitor events reach the model while it is idle waiting for the user (live test).
-- A backgrounded Bash command exiting does not re-invoke the model (docs).
-- Claude Code Channels can inject user messages but need a launch flag and a plugin.
-- `SendUserFile` render is read-only; there is no MCP app panel in Claude Code.
-- BSD `tail -F` exists on macOS; `fswatch`/`inotifywait` do not by default.
-- `grill-with-docs` is one line (run `grilling` + `domain-modeling`); all docs behavior is
-  in `domain-modeling`.
+### Neutral
 
-## Risks
+- **Warm Paper** (light-dark(#f7f4ee, #16130f)): Page background.
+- **Panel White** (light-dark(#ffffff, #1e1a15)): Cards, inputs, panels.
+- **Ink** (light-dark(#1f1c18, #ece7dd)): Primary text.
+- **Ink Muted** (light-dark(#625b51, #b3aa9c)): Secondary text.
+- **Ink Faint** (light-dark(#9a9285, #7d7568)): Tertiary text, disabled.
+- **Rule** (light-dark(#e6e0d4, #322c24)): 1px borders and dividers.
+- **Hover** (light-dark(#efebe3, #2a241d)): Hover surface.
 
-- **Harness wrapper vs skill prompt.** Monitor events arrive wrapped in a harness notice
-  ("SYSTEM NOTIFICATION - NOT USER INPUT ... Do NOT interpret this as user acknowledgement").
-  Spike result 2026-09-06: with the event rule in `SKILL.md`, a session woke from idle on a
-  page Send six times in a row (one scripted, five by hand) and acted on each without
-  terminal input. Confirmed in a fresh session by Jason on 2026-09-06 as well. The fallback
-  is wait mode, whose listener contract lives in `SKILL.md` ("Wait mode").
-- **Fonts.** Resolved 2026-09-06: system stack only (see Routine choices). The mockups still
-  load Google Fonts; the shipped page must not.
-- **Concurrent grills.** Each running grill has its own server on an ephemeral port; the
-  terminal line carries the URL. Nothing shared between sessions but the sessions folder.
+### Status and importance
 
-## Deferred
+- **Careful Red** (light-dark(#9a3a26, #e0785c)): "Decide carefully" importance and poor ratings; never moves with the accent.
+- **Taste Purple** (light-dark(#5d4a86, #b4a2e0)): "Your call" importance.
+- **Check Amber** (light-dark(#7f5413, #e0b45a)): "Check" importance chip.
+- **Skim Neutral** (light-dark(#625b51, #b3aa9c)): "Skim" importance.
 
-- Keyboard shortcuts on the page.
-- Repo-wide `CONTEXT.md` / `docs/adr/` output as an opt-in flag.
+### Named Rules
 
-## State and event reference
+**The One Voice Rule.** The primary accent is used on ≤10% of any given screen. Its rarity is the point.
 
-The current [state and event schema](../SKILL.md#statejson) in `SKILL.md` supersedes the
-spike's state sketch.
+**The Dark-Accent Rule.** In dark mode the accent becomes a neutral off-white, so red means only "decide carefully" or a poor rating.
 
-## Next
+### Semantic state color roles (AA repair, app.css)
 
-1. ~~Pick the page layout~~ — done: the clean Inbox (`design/mockups/a-inbox-clean.html`),
-   three columns with the discussion in the right third.
-2. ~~Build the spike~~ — done 2026-09-06: `server.mjs`, `page.html`, stub `SKILL.md`,
-   `test/server.test.mjs`; six real sends handled; fresh-session run confirmed by Jason.
-3. Build the full page from the clean Inbox (system fonts, staged edits survive reload, terms
-   panel, "rec updated" treatment, working-since counter), the frontier-per-round interview
-   prompt, resume (replay + port reuse), and Finish → doc.
+New/changed tokens preserve the warm palette; roles split so decorative fills and readable text no longer share a token:
+
+- `--ink-3` darkened/lightened to `light-dark(#6b6359, #948c81)` for small text (metadata, disabled reason text).
+- `--disabled-fill` `light-dark(#7a7268, #7d7568)` for disabled control fills only (split from `--ink-3`).
+- `--stage-text` `light-dark(#7f5413, #d9a441)` readable amber text role; `--stage` stays bright for fills/dots/borders/progress.
+- `--ok-pulse` darkened light mapping `light-dark(#4f7f5f, #a9d6b6)` for animated fills.
+- `--control-border` `light-dark(#8a8375, #7a7369)` for actionable control boundaries; `--rule` stays decorative divider.
+
+**AA audit boundary:** only Planorama-owned rendered adjacent token pairs in light/dark (system resolves to these) are in scope. Generated content in `#visual-frame` is external/unverified and excluded. Decorative dividers/chip/importance outline lines excluded where not a control/state boundary. Final scoped QA (delta verification, not a wholesale rerun): `pnpm -C website check` passed (exit 0, 1.319s; 23 formatted, 51 linted, no warnings/errors); 162/162 scoped CSS token comparisons pass (102 text + 60 indicators), combining the prior 161 passing pairs with a fresh calculation of the corrected `.crumb .upd` pair (light 6.60:1, dark 7.69:1). Evidence is stylesheet-token calculation in explicit light/dark only; no browser/runtime, system-theme rendering, rendered-pixel, or generated `#visual-frame` contrast was checked. This is not a claim of complete WCAG conformance or of broader responsive/interaction criteria.
+
+## Typography
+
+**Display Font:** "Iowan Old Style", Charter, Georgia, serif
+**Body Font:** -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif
+
+**Character:** Serif headings feel editorial and considered; the platform sans body keeps controls familiar and native-feeling. No web fonts are shipped; the stack is system-only.
+
+### Hierarchy
+
+- **Display** (500, 30px, 1.15): Question titles (`.card h2`).
+- **Title** (500, 20px): Page/header title (`header h1`).
+- **Body** (400, 15px, 1.5): Default body text and prose.
+- **Label** (500, 13px): Buttons, nav labels, chips, metadata.
+
+### Named Rules
+
+**The System-Stack Rule.** Fonts are system-only; no network requests and no binary font files.
+
+## Accessibility
+
+**Contrast target (WCAG 2.2 AA):** normal text 4.5:1; large text 3:1 (SC 1.4.3). Meaningful UI components and state indicators 3:1 against adjacent colors (SC 1.4.11). Focus appearance must remain clearly visible (SC 2.4.11/2.4.13 intent). System/Light/Dark checked independently; system resolves to light or dark mappings.
+
+**Audit scope:** Planorama-owned rendered adjacent token pairs only (light/dark). Generated content in `#visual-frame` is outside the token audit and remains unverified. Decorative dividers/chip/importance outline lines excluded where not a control/state boundary. Final scoped QA (delta verification, not a wholesale rerun): `pnpm -C website check` passed (exit 0, 1.319s; 23 formatted, 51 linted, no warnings/errors); 162/162 scoped CSS token comparisons pass (102 text + 60 indicators), combining the prior 161 passing pairs with a fresh calculation of the corrected `.crumb .upd` pair (light 6.60:1, dark 7.69:1). Evidence is stylesheet-token calculation in explicit light/dark only; no browser/runtime, system-theme rendering, rendered-pixel, or generated `#visual-frame` contrast was checked. Not a claim of complete WCAG conformance or of broader responsive/interaction criteria.
+
+**System-font-only constraint preserved** (see Typography).
+
+## Layout
+
+Three-column desktop grid (260px navigation / flexible question / 33vw discussion) in a 100vh layout, with a shared header and a sticky action footer. Below 760px the three panes stack into a single scrolling page and the action bar sticks to the bottom. Tablets (768px+) keep three columns. Container max width for question cards is 680px. Breakpoint evidence: 760px (mobile stack), 768px (tablet keeps columns).
+
+## Elevation & Depth
+
+Flat by default. No decorative shadows anywhere. Depth is conveyed by tonal layering (paper vs. panel surfaces) and 1px rules (`--rule`). The only motion is functional: a progress bar and status spinners, which fade rather than freeze under `prefers-reduced-motion`.
+
+### Named Rules
+
+**The Flat-By-Default Rule.** Surfaces are flat at rest. No box-shadows are used for decoration or elevation.
+
+## Shapes
+
+Restrained, familiar form language: 8px radius on buttons, inputs, and cards; 6px on smaller chips and popovers; circular (50%) dots and marks. 1px solid borders in `--rule`. No clipping or unusual silhouettes.
+
+## Components
+
+### Buttons
+
+- **Shape:** 8px radius, 1px border.
+- **Primary:** accent background, on-fill text, 9px 14px padding.
+- **Secondary/Ghost:** panel background, ink text, rule border; hover darkens border to ink-faint.
+- **Disabled:** ink-faint fill, white text, default cursor.
+
+### Textarea / Inputs
+
+- **Style:** panel background, rule border, 8px radius, 10px 12px padding, 14px text.
+- **Focus:** border shifts to ink-faint; no glow or shadow.
+
+### Cards / Containers
+
+- **Corner Style:** 8px radius.
+- **Background:** panel.
+- **Shadow Strategy:** none (see Elevation & Depth).
+- **Border:** 1px rule where needed.
+- **Internal Padding:** 20px 22px for panels.
+
+### Chips
+
+- **Style:** 6px radius, tinted background + matching ink + line border (green/amber/red variants).
+- **State:** color-coded by status; always accompanied by text.
+
+### Navigation
+
+- **Style:** 13px labels, round markers, selected item tinted with accent; hover uses hover surface.
+
+### Question Option
+
+- **Shape:** 8px radius card with 1px rule border; recommended option gets accent border; chosen gets ok (sage) treatment.
+
+### State cues (non-color is primary; color secondary)
+
+| State | Required non-color cue | Color/token (secondary) |
+|---|---|---|
+| Focus | Visible ring/outline + shape; persists until blur | `--accent` (light) / neutral accent (dark) or `--ink` |
+| Disabled | Native disabled + muted styling + reason text (`#send-why`/title) | `--disabled-fill`, `--ink-3` |
+| Selected/current | Container tint + text/state label + glyph | `--accent-soft` + accent text; chosen `--ok-soft`/`--ok` + check |
+| Staged | Explicit "staged" text mark/line + footer summary | amber `--stage`/`--stage-soft`/`--stage-line` |
+| Pending/sent | Explicit "Sent"/"waiting"/"sending" text + spinner glyph | amber `--stage`/`--stage-text` |
+| Error/blocked | Explicit reason text (banner/`#send-why`); disabled where gated | `--warn-soft`, `--careful`/ink |
+
+Color is never the sole cue: every meaning carried by green/amber/red/accent tint must also be conveyed by text label, icon/glyph, border/shape, position, or explicit status sentence.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** use warm paper/ink surfaces and the terracotta accent sparingly.
+- **Do** keep controls at 8px radius with 1px rule borders.
+- **Do** carry status in text plus color (green/amber/red).
+- **Do** honor `prefers-reduced-motion` by fading progress indicators.
+- **Do** keep fonts to the system stack only.
+
+### Don't:
+
+- **Don't** add decorative shadows or elevation.
+- **Don't** introduce a new accent color or a cool/neutral palette.
+- **Don't** rely on color alone for status.
+- **Don't** ship web fonts or binary font files.
+- **Don't** invent components that don't exist in the codebase.

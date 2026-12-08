@@ -6,15 +6,18 @@
   --panel: light-dark(#ffffff, #1e1a15);
   --ink: light-dark(#1f1c18, #ece7dd);
   --ink-2: light-dark(#625b51, #b3aa9c);
-  --ink-3: light-dark(#9a9285, #7d7568);
+  --ink-3: light-dark(#6b6359, #948c81);
+  --disabled-fill: light-dark(#7a7268, #7d7568);
   --rule: light-dark(#e6e0d4, #322c24);
+  --control-border: light-dark(#8a8375, #7a7369);
   --hover: light-dark(#efebe3, #2a241d);
   --accent: light-dark(#9a3a26, #d9d1c3);
   --ok: light-dark(#3d6b4a, #7fb08d);
   --ok-soft: light-dark(#e3eee5, #1f2b22);
   --ok-deep: light-dark(#2f5a3b, #6ea07c);
-  --ok-pulse: light-dark(#7fb08d, #a9d6b6);
+  --ok-pulse: light-dark(#4f7f5f, #a9d6b6);
   --stage: light-dark(#b8791f, #d9a441);
+  --stage-text: light-dark(#7f5413, #d9a441);
   --stage-soft: light-dark(#f8ecd2, #2e2616);
   --warn-soft: light-dark(#fbe9e4, #38211b);
   /* Text and ticks on an --accent or --ok fill. Those fills turn light in the dark theme, where white on them drops to 3:1 and below. */
@@ -66,15 +69,41 @@ body {
   color: var(--ink);
   background: var(--bg);
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  grid-template-columns: 260px minmax(0, 1fr) 33vw;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: 260px minmax(0, 1fr) minmax(280px, 33vw);
   height: 100vh;
+  height: 100dvh;
 }
-a {
-  color: var(--accent);
+/* Global: prevent text from forcing horizontal overflow; allow long metadata/status to wrap. */
+header > *,
+.status,
+.crumb,
+.title-row,
+footer .staged-list,
+footer .warn,
+aside .head .sub,
+.item .t,
+.procon td {
+  min-width: 0;
 }
-/* Rows are pinned: the banner is display:none most of the time, and auto-placement would
-   otherwise slide the content into the "auto" row and stretch the footer into the "1fr" row. */
+.path,
+#intent.open,
+#agent-status,
+#send-why,
+.staged-list,
+.warn,
+.crumb,
+.msg .text,
+.procon td,
+.term,
+.why {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+#intent {
+  overflow-wrap: anywhere;
+}
+/* banner pinned row */
 #banner {
   grid-row: 1;
   grid-column: 1 / -1;
@@ -84,6 +113,22 @@ a {
   background: var(--warn-soft);
   color: var(--accent);
   border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+#agent-status {
+  white-space: normal;
+}
+/* code/pre local scroll, not page overflow */
+.card .body pre,
+.card .body code,
+.msg .text pre,
+.msg .text code {
+  overflow-x: auto;
+  max-width: 100%;
+}
+a {
+  color: var(--accent);
 }
 #banner.show {
   display: block;
@@ -99,10 +144,10 @@ header {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  padding: 12px 24px;
+  gap: 8px 14px;
+  padding: 10px 24px;
   border-bottom: 1px solid var(--rule);
-  background: var(--panel);
+  background: var(--bg);
   position: relative;
 }
 header h1 {
@@ -131,6 +176,8 @@ header .path {
 }
 #intent.show.open {
   white-space: normal;
+  max-height: 40vh;
+  overflow: auto;
 }
 #intent.show.clamped {
   cursor: pointer;
@@ -142,9 +189,11 @@ header .status {
   gap: 8px;
   font-size: 13px;
   color: var(--ink-2);
+  white-space: normal;
+  min-width: 0;
 }
 header .status .spin {
-  color: var(--stage);
+  color: var(--stage-text);
 }
 .dot {
   width: 8px;
@@ -153,7 +202,8 @@ header .status .spin {
   background: var(--ok);
 }
 .dot.working {
-  background: var(--stage);
+  background: var(--stage-text);
+  opacity: 1;
   animation: pulse 1.2s ease-in-out infinite;
 }
 .dot.gone {
@@ -165,7 +215,7 @@ header .status .spin {
 }
 @keyframes pulse {
   50% {
-    opacity: 0.3;
+    background-color: var(--stage);
   }
 }
 @keyframes spin {
@@ -250,7 +300,7 @@ header.working #progress {
 }
 #visualize:disabled {
   background: var(--panel);
-  border-color: var(--rule);
+  border-color: var(--control-border);
   color: var(--ink-3);
 }
 #subagent-opt {
@@ -326,6 +376,7 @@ button.info {
   right: 24px;
   top: 100%;
   width: 420px;
+  max-width: min(420px, calc(100vw - 24px));
   max-height: 60vh;
   overflow-y: auto;
   background: var(--panel);
@@ -361,6 +412,7 @@ button.info {
   right: 24px;
   top: 100%;
   width: 400px;
+  max-width: min(400px, calc(100vw - 24px));
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 8px;
@@ -433,6 +485,7 @@ nav {
   grid-column: 1;
   border-right: 1px solid var(--rule);
   overflow-y: auto;
+  min-height: 0;
   padding: 10px 0 24px;
 }
 nav .note {
@@ -460,9 +513,10 @@ nav .round.current {
   display: grid;
   grid-template-columns: 30px 1fr auto;
   gap: 0 8px;
-  align-items: baseline;
+  align-items: start;
   padding: 8px 20px;
   cursor: pointer;
+  min-height: 44px;
 }
 .item:hover {
   background: var(--hover);
@@ -474,6 +528,7 @@ nav .round.current {
 .item .id {
   font-size: 12px;
   color: var(--ink-3);
+  white-space: nowrap;
 }
 .item .t {
   font-size: 14px;
@@ -487,7 +542,7 @@ nav .round.current {
   margin-top: 1px;
 }
 .item .sword.done {
-  opacity: 0.45;
+  opacity: 1;
 }
 .item .mark {
   font-size: 11px;
@@ -508,16 +563,16 @@ nav .round.current {
   color: var(--accent);
 }
 .mark.staged {
-  color: var(--stage);
+  color: var(--stage-text);
   font-weight: 600;
 }
 .mark.pending {
-  color: var(--stage);
+  color: var(--stage-text);
 }
 .item.updated .t::after {
   content: "updated";
   font-size: 10px;
-  color: var(--stage);
+  color: var(--stage-text);
   margin-left: 6px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -569,7 +624,7 @@ body.visualize main {
   font-weight: 600;
 }
 #visual-stale {
-  color: var(--stage);
+  color: var(--stage-text);
   font-size: 12px;
 }
 #visual-strip .right {
@@ -577,7 +632,7 @@ body.visualize main {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--stage);
+  color: var(--stage-text);
 }
 #visual-strip button {
   color: var(--ink-3);
@@ -613,6 +668,8 @@ main {
   grid-row: 3;
   grid-column: 2;
   overflow-y: auto;
+  min-height: 0;
+  min-width: 0;
   padding: 36px 44px 60px;
   background: var(--panel);
 }
@@ -643,7 +700,7 @@ main {
   text-decoration: none;
 }
 .crumb .upd {
-  color: var(--stage);
+  color: var(--stage-text);
 }
 .imp {
   display: inline-flex;
@@ -705,7 +762,7 @@ main {
 }
 #explore:disabled {
   background: var(--panel);
-  border-color: var(--rule);
+  border-color: var(--control-border);
   color: var(--ink-3);
 }
 .card .body {
@@ -744,7 +801,7 @@ main {
   gap: 12px;
   align-items: start;
   padding: 12px 14px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--panel);
   cursor: pointer;
@@ -842,8 +899,20 @@ main {
 .card.picked .answer-row,
 .card.picked .links,
 .card.picked .opt:not(.chosen):not(.staged):not(.pending) {
-  opacity: 0.45;
+  opacity: 1;
   transition: opacity 0.15s;
+}
+.card.picked .body,
+.card.picked .why,
+.card.picked .note-taste,
+.card.picked .links {
+  color: var(--ink-2);
+}
+.card.picked .opt:not(.chosen):not(.staged):not(.pending) {
+  border-color: var(--control-border);
+}
+.card.picked .opt:not(.chosen):not(.staged):not(.pending) .k {
+  color: var(--ink-2);
 }
 .card.picked .opt:not(.chosen):not(.staged):not(.pending):hover,
 .card.picked .answer-row:focus-within,
@@ -869,11 +938,11 @@ main {
   border-style: dashed;
 }
 .opt.pending .k {
-  color: var(--stage);
+  color: var(--stage-text);
 }
 .opt .check.pending {
   visibility: visible;
-  color: var(--stage);
+  color: var(--stage-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -915,7 +984,7 @@ main {
 .staged-line {
   margin-top: 10px;
   font-size: 14px;
-  color: var(--stage);
+  color: var(--stage-text);
 }
 .staged-line button {
   color: var(--ink-3);
@@ -925,7 +994,7 @@ main {
 .pending-line {
   margin-top: 10px;
   font-size: 14px;
-  color: var(--stage);
+  color: var(--stage-text);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -955,7 +1024,7 @@ textarea {
   font: inherit;
   font-size: 14px;
   padding: 10px 12px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--panel);
   resize: vertical;
@@ -971,7 +1040,7 @@ button {
   font-size: 14px;
   padding: 9px 14px;
   border-radius: 8px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   background: var(--panel);
   color: var(--ink);
   cursor: pointer;
@@ -990,8 +1059,8 @@ button.primary:hover {
 }
 button:disabled,
 button.primary:disabled {
-  background: var(--ink-3);
-  border-color: var(--ink-3);
+  background: var(--disabled-fill);
+  border-color: var(--disabled-fill);
   color: #fff;
   cursor: default;
 }
@@ -1007,9 +1076,15 @@ aside {
   display: grid;
   grid-template-rows: auto 1fr auto;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 aside .head {
   padding: 20px 22px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
 }
 aside .head h3 {
   margin: 0;
@@ -1047,7 +1122,7 @@ aside .msgs {
   margin-bottom: 4px;
 }
 .msg.user .who {
-  color: var(--stage);
+  color: var(--stage-text);
 }
 .msg.agent .who {
   color: var(--accent);
@@ -1060,12 +1135,16 @@ aside .msgs {
   border-top: 0;
 }
 .msg.pending {
-  opacity: 0.7;
+  opacity: 1;
 }
 .msg.pending .who {
+  color: var(--stage-text);
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.msg.pending .text {
+  color: var(--ink-2);
 }
 .msg .text {
   font-size: 14px;
@@ -1097,7 +1176,7 @@ aside .msgs {
 .explore-wait {
   padding: 12px 0;
   font-size: 13px;
-  color: var(--stage);
+  color: var(--stage-text);
   border-top: 1px solid var(--rule);
 }
 .procon {
@@ -1157,8 +1236,10 @@ footer {
   grid-row: 4;
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 12px 14px;
+  min-height: 56px;
   padding: 12px 24px;
   border-top: 1px solid var(--rule);
   background: var(--panel);
@@ -1166,13 +1247,14 @@ footer {
 footer .staged-list {
   font-size: 13px;
   color: var(--ink-2);
-  flex: 1;
+  flex: 1 1 220px;
+  min-width: 0;
 }
 footer .staged-list b {
-  color: var(--stage);
+  color: var(--stage-text);
 }
 footer .staged-list .sent {
-  color: var(--stage);
+  color: var(--stage-text);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1228,7 +1310,7 @@ footer .confirm {
 }
 #finish:disabled {
   background: var(--panel);
-  border-color: var(--rule);
+  border-color: var(--control-border);
   color: var(--ink-3);
   animation: none;
 }
@@ -1242,12 +1324,42 @@ footer .confirm {
    scrolling page and the action bar sticks to the bottom, so there is no need to
    switch the browser into desktop mode. Tablets (768px) keep the three columns:
    that width already fits. */
-@media (max-width: 760px) {
+/* Tablet: keep 3 columns, tighten spacing. */
+@media (min-width: 761px) and (max-width: 1024px) {
   body {
-    grid-template-columns: 1fr;
+    grid-template-columns: 260px minmax(0, 1fr) minmax(280px, 32vw);
+  }
+  @media (max-width: 899px) {
+    body {
+      grid-template-columns: 220px minmax(0, 1fr) minmax(280px, 32vw);
+    }
+  }
+  header {
+    padding: 10px 20px;
+  }
+  main {
+    padding: 28px 28px 48px;
+  }
+  aside .head {
+    padding: 16px 20px 10px;
+  }
+  aside .msgs {
+    padding: 0 20px 12px;
+  }
+  aside .compose {
+    padding: 12px 20px 18px;
+  }
+}
+
+@media (max-width: 760px) {
+  html {
+    scroll-padding-bottom: 160px;
+  }
+  body {
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
     height: auto;
-    min-height: 100vh;
+    min-height: 100dvh;
   }
   #banner,
   header,
@@ -1260,8 +1372,6 @@ footer .confirm {
     grid-row: auto;
   }
 
-  /* buttons carry white-space:nowrap; without wrapping they shove the
-     status text past the right edge */
   header {
     flex-wrap: wrap;
     gap: 8px 12px;
@@ -1275,17 +1385,27 @@ footer .confirm {
     margin-left: 0;
   }
 
-  /* the question list stays within reach without eating the screen */
   nav {
-    max-height: 24vh;
+    max-height: 30dvh;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     border-right: 0;
     border-bottom: 1px solid var(--rule);
   }
+  #topic {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .item {
+    min-height: 44px;
+  }
 
-  /* panes join the page scroll instead of each scrolling on its own */
   main {
     overflow-y: visible;
-    padding: 20px 16px 28px;
+    padding: 20px 16px 152px;
   }
   .card h2 {
     font-size: 22px;
@@ -1301,23 +1421,24 @@ footer .confirm {
   aside {
     border-left: 0;
     border-top: 1px solid var(--rule);
-    grid-template-rows: auto auto auto;
+    padding-bottom: 152px;
   }
   aside .msgs {
     overflow-y: visible;
   }
 
-  /* "Send to Agent" must always be reachable */
   footer {
     position: sticky;
     bottom: 0;
-    z-index: 4;
+    z-index: 10;
     flex-wrap: wrap;
     gap: 8px 12px;
-    padding: 10px 16px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+  footer .warn {
+    flex: 0 1 100%;
   }
 
-  /* the fixed 420px width overflows a 390px screen */
   #terms,
   #levels {
     left: 12px;
@@ -1326,9 +1447,38 @@ footer .confirm {
     max-height: 50vh;
   }
 
-  /* #visual-frame is height:100%, so the pane needs a resolved height */
   #visual {
-    height: 78vh;
+    min-height: 56vh;
+    max-height: 78vh;
+    height: min(78vh, 720px);
+  }
+
+  .answer-row,
+  #free,
+  #stage-text,
+  #thread-in,
+  #stage-thread,
+  #feedback-in,
+  #stage-feedback,
+  .links {
+    scroll-margin-bottom: 160px;
+  }
+  /* tables scroll locally on narrow screens */
+  .procon {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  /* answer row stays side-by-side on narrow screens so the Stage button
+     sits beside the textarea and both fit above the sticky footer */
+  .answer-row #free {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .answer-row #stage-text {
+    flex: 0 0 auto;
+    align-self: flex-start;
   }
 }
 
@@ -1360,11 +1510,22 @@ footer .confirm {
   }
   /* status dot & Finish button: opacity/colour only, nothing moves — just slow them */
   .dot.working {
-    animation-duration: 2.4s !important;
-    animation-iteration-count: infinite !important;
+    animation: none !important;
+    opacity: 1 !important;
+    background: var(--stage-text) !important;
   }
   #finish.ready {
     animation-duration: 2.4s !important;
     animation-iteration-count: infinite !important;
   }
+}
+/* Keyboard focus visibility for interactive controls and custom question-nav items. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.info:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
