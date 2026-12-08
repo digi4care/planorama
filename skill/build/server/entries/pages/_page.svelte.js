@@ -407,7 +407,7 @@ function QuestionAnswer($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
 		let { q, d, rec, lk, onFreeInput, onStageText, onAcceptRec, onDefer, onReopen } = $$props;
 		if (!lk) {
-			$$renderer.push(`<!--[0--><div class="answer-row"><textarea id="free"${attr("aria-label", `Answer for question ${q.id}`)}${attr("placeholder", q.status === "answered" ? "Change your answer, or add nuance…" : (q.options || []).length ? "Free-text answer, if none of the options fit…" : "Your answer…")}>`);
+			$$renderer.push(`<!--[0--><div class="answer-row"><textarea id="free"${attr("aria-label", `Answer for question: ${q.title}`)}${attr("placeholder", q.status === "answered" ? "Change your answer, or add nuance…" : (q.options || []).length ? "Free-text answer, if none of the options fit…" : "Your answer…")}>`);
 			const $$body = escape_html(d.free || "");
 			if ($$body) $$renderer.push(`${$$body}`);
 			$$renderer.push(`</textarea> <button id="stage-text" type="button" title="Stage text (⌘↩)">Stage text</button></div> <div class="links">`);

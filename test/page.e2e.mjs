@@ -974,6 +974,10 @@ try {
     await page.locator(".item", { hasText: "Q4" }).click();
     check("free-text question has no option list", (await page.locator(".opt").count()) === 0);
     check(
+      "free-text answer has a title-based accessible name",
+      (await page.getByRole("textbox", { name: "Answer for question: Free-text question", exact: true }).count()) === 1,
+    );
+    check(
       "free-text question shows suggested text",
       (await page.locator(".why").textContent()).includes("Suggested."),
     );
