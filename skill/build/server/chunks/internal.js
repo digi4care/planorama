@@ -2531,7 +2531,7 @@ function is_prerendering(state) {
 * @param {Response} response
 */
 function with_version_header(response) {
-	response.headers.set("x-sveltekit-version", "1796655723566");
+	response.headers.set("x-sveltekit-version", "1796743756786");
 	return response;
 }
 /**
