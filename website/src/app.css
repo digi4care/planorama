@@ -675,6 +675,7 @@ main {
 }
 .card {
   max-width: 680px;
+  background: var(--panel);
 }
 .crumb {
   font-size: 12px;
