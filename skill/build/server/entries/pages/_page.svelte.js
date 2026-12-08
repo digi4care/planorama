@@ -294,10 +294,34 @@ function OptionBody($$renderer, $$props) {
 		$$renderer.push(`<!--]-->`);
 	});
 }
+// src/lib/components/QuestionOptionRow.svelte
+function QuestionOptionRow($$renderer, $$props) {
+	$$renderer.component(($$renderer) => {
+		let { q, o, os, yours, axes, locked, deemphasized, onOptionClick } = $$props;
+		$$renderer.push(`<li${attr_class("opt", void 0, {
+			"rec": os.isRec && !yours,
+			"lean": os.isRec && yours,
+			"chosen": os.chosen,
+			"staged": os.staged,
+			"pending": os.pending,
+			"picked-secondary": deemphasized
+		})}${attr("data-opt", o.k)}><button class="opt-select" type="button"${attr("aria-label", `Option ${o.k}`)}${attr("aria-describedby", `opt-${q.id}-${o.k}-body`)}${attr("aria-pressed", os.chosen || os.staged || os.pending)}${attr("disabled", locked, true)}><span class="k">${escape_html(o.k)}</span></button> <span class="opt-body"${attr("id", `opt-${q.id}-${o.k}-body`)}>`);
+		OptionBody($$renderer, {
+			o,
+			os,
+			yours,
+			axes
+		});
+		$$renderer.push(`<!----></span> `);
+		if (os.pending) $$renderer.push(`<!--[0--><span class="check pending" aria-hidden="true"><span class="spin"></span></span>`);
+		else $$renderer.push(`<!--[-1--><span class="check" aria-hidden="true">${html(CHECK)}</span>`);
+		$$renderer.push(`<!--]--></li>`);
+	});
+}
 // src/lib/components/QuestionOptions.svelte
 function QuestionOptions($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
-		let { q, hasOpts, s, pendAnswer, yours, axes, onOptionClick } = $$props;
+		let { q, hasOpts, s, pendAnswer, yours, axes, lk, picked, onOptionClick } = $$props;
 		function optionState(o, q, s, pendAnswer) {
 			const shadow = isMulti(q) && (s.answer || pendAnswer);
 			const staged = keysOf(s.answer).includes(o.k);
@@ -316,23 +340,16 @@ function QuestionOptions($$renderer, $$props) {
 			for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) {
 				let o = each_array[$$index];
 				const os = optionState(o, q, s, pendAnswer);
-				$$renderer.push(`<li${attr_class("opt", void 0, {
-					"rec": os.isRec && !yours,
-					"lean": os.isRec && yours,
-					"chosen": os.chosen,
-					"staged": os.staged,
-					"pending": os.pending
-				})}${attr("data-opt", o.k)}><span class="k">${escape_html(o.k)}</span><span>`);
-				OptionBody($$renderer, {
+				QuestionOptionRow($$renderer, {
+					q,
 					o,
 					os,
 					yours,
-					axes
+					axes,
+					locked: lk,
+					deemphasized: picked && !os.chosen && !os.staged && !os.pending,
+					onOptionClick
 				});
-				$$renderer.push(`<!----></span>`);
-				if (os.pending) $$renderer.push(`<!--[0--><span class="check pending"><span class="spin"></span></span>`);
-				else $$renderer.push(`<!--[-1--><span class="check">${html(CHECK)}</span>`);
-				$$renderer.push(`<!--]--></li>`);
 			}
 			$$renderer.push(`<!--]--> `);
 			if (answerText) $$renderer.push(`<!--[0--><li class="opt chosen text-answer"><span class="k"></span><span><div class="tag">Your answer</div>${html(md(answerText))}</span><span class="check">${html(CHECK)}</span></li>`);
@@ -484,6 +501,8 @@ function QuestionCard($$renderer, $$props) {
 			s: vm.s,
 			pendAnswer: vm.pendAnswer,
 			yours: vm.yours,
+			lk: vm.lk,
+			picked: vm.picked,
 			axes,
 			onOptionClick
 		});

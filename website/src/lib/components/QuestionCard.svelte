@@ -42,7 +42,7 @@
   <QuestionTitleRow q={q} vm={vm} onExplore={onExplore} />
   <p class="body">{@html md(q.body)}</p>
   {#if vm.hasOpts && isMulti(q)}<p class="multi-hint">Pick one or more</p>{/if}
-  <QuestionOptions q={q} hasOpts={vm.hasOpts} s={vm.s} pendAnswer={vm.pendAnswer} yours={vm.yours} axes={axes} onOptionClick={onOptionClick} />
+  <QuestionOptions q={q} hasOpts={vm.hasOpts} s={vm.s} pendAnswer={vm.pendAnswer} yours={vm.yours} lk={vm.lk} picked={vm.picked} axes={axes} onOptionClick={onOptionClick} />
   <QuestionRec q={q} rec={vm.rec} yours={vm.yours} />
   <QuestionStagedLine q={q} s={vm.s} onClearStaged={onClearStaged} />
   <QuestionPendingLine pendBits={vm.pendBits} />
