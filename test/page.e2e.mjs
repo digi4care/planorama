@@ -1063,6 +1063,90 @@ try {
       beforeTable.room === 0 && tablePos.room > 200 && tablePos.top === 0 && headInView,
       JSON.stringify({ beforeTable, tablePos, headInView }),
     );
+    // At a narrow viewport, the populated discussion, its note controls, and Explore table must
+    // remain usable without creating page-level horizontal scrolling.
+    const priorDiscussionScroll = tablePos.top;
+    await page.setViewportSize({ width: 390, height: 844 });
+    const discussionHeading = page.getByRole("heading", { name: "Discussion", exact: true });
+    const discussionLog = page.getByRole("log", { name: "Discussion messages for Q1" });
+    const discussionGroup = page.getByRole("group", { name: "Add to discussion for Q1" });
+    const narrowComposer = page.getByRole("textbox", { name: "Dig deeper on Q1…", exact: true });
+    const addNote = page.getByRole("button", { name: "Add to discussion", exact: true });
+    const exploreTable = page.getByRole("table", { name: /^Pros and cons/ });
+    const fitsNarrowWidth = (locator) =>
+      locator.evaluate((element) => {
+        const { left, right, width } = element.getBoundingClientRect();
+        return (
+          width > 0 &&
+          left >= 0 &&
+          right <= document.documentElement.clientWidth &&
+          element.scrollWidth <= element.clientWidth + 1
+        );
+      });
+    const narrowPageWidth = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    const exploreHeaders = await exploreTable.getByRole("columnheader").all();
+    const exploreFits = await exploreTable.evaluate((table) => {
+      const bounds = table.getBoundingClientRect();
+      const cells = [...table.querySelectorAll("th, td")];
+      return (
+        table.scrollWidth <= table.clientWidth + 1 &&
+        cells.every((cell) => {
+          const box = cell.getBoundingClientRect();
+          return (
+            box.left >= bounds.left - 1 &&
+            box.right <= bounds.right + 1 &&
+            box.left >= 0 &&
+            box.right <= document.documentElement.clientWidth
+          );
+        })
+      );
+    });
+    check(
+      "390px layout has no page-level horizontal scrolling",
+      narrowPageWidth.scroll <= narrowPageWidth.client,
+      JSON.stringify(narrowPageWidth),
+    );
+    check(
+      "390px discussion messages, composer, and Explore results are visible and horizontally reachable",
+      (await discussionHeading.isVisible()) &&
+        (await discussionLog.getByText("Why not B?", { exact: true }).isVisible()) &&
+        (await discussionLog.getByText("B is fine too.", { exact: true }).isVisible()) &&
+        (await exploreTable.isVisible()) &&
+        (await exploreTable.getByRole("row").count()) === 9 &&
+        exploreHeaders.length === 3 &&
+        (await Promise.all(exploreHeaders.map((header) => header.isVisible()))).every(Boolean) &&
+        (await fitsNarrowWidth(discussionGroup)) &&
+        (await fitsNarrowWidth(composer)) &&
+        (await fitsNarrowWidth(addNote)) &&
+        (await fitsNarrowWidth(exploreTable)) &&
+        exploreFits,
+      JSON.stringify({ width: narrowPageWidth.client, exploreFits }),
+    );
+    const narrowNote = "Narrow layout discussion note";
+    await narrowComposer.fill(narrowNote);
+    await addNote.click();
+    const stagedNote = discussionLog.getByRole("article").filter({ hasText: narrowNote });
+    await stagedNote.waitFor({ state: "visible" });
+    const removeNote = stagedNote.getByRole("button", {
+      name: "Remove staged message 1",
+      exact: true,
+    });
+    check(
+      "390px staged note and its accessible remove action stay within the viewport",
+      (await stagedNote.isVisible()) &&
+        (await removeNote.isVisible()) &&
+        (await fitsNarrowWidth(stagedNote)) &&
+        (await fitsNarrowWidth(removeNote)),
+    );
+    await removeNote.click();
+    check("narrow-layout note action removes the staged note", (await stagedNote.count()) === 0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await msgs.evaluate((el, top) => {
+      el.scrollTop = top;
+    }, priorDiscussionScroll);
 
     await page.locator(".item", { hasText: "Q4" }).click();
     const beforeReply = await scrollPos();
