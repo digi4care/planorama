@@ -308,7 +308,8 @@ try {
     );
     check(
       "updated marker on q3",
-      (await page.locator(".item.updated .id", { hasText: "Q3" }).count()) === 1,
+      (await page.locator('.item[data-q="q3"] .updated-mark').textContent()) === "updated" &&
+        (await page.locator('.item[data-q="q3"] .updated-mark').isVisible()),
     );
     check(
       "crumb shows recommendation updated",
@@ -1337,9 +1338,21 @@ try {
         (await page.locator("#explore").isEnabled()),
     );
     check(
-      "Recommended tag turns green on the chosen box",
-      (await page.locator(".opt.chosen.rec .tag").evaluate((el) => getComputedStyle(el).color)) ===
-        "rgb(61, 107, 74)",
+      "Recommended and Chosen keep their distinct semantic roles",
+      (await page.locator(".opt.chosen.rec .tag").textContent()) === "Recommended" &&
+        (await themeColor("light", ".opt.chosen.rec .tag", "color")) ===
+          (await themeColor("light", ":root", "--accent")) &&
+        (await themeColor("dark", ".opt.chosen.rec .tag", "color")) ===
+          (await themeColor("dark", ":root", "--accent")) &&
+        (await page.locator(".opt.chosen.rec .opt-state.chosen").textContent()) === "Chosen" &&
+        (await themeColor("light", ".opt.chosen.rec .opt-state.chosen", "color")) ===
+          (await themeColor("light", ":root", "--ok")) &&
+        (await themeColor("light", ".opt.chosen.rec .opt-state.chosen", "backgroundColor")) ===
+          (await themeColor("light", ":root", "--ok-soft")) &&
+        (await themeColor("dark", ".opt.chosen.rec .opt-state.chosen", "color")) ===
+          (await themeColor("dark", ":root", "--ok")) &&
+        (await themeColor("dark", ".opt.chosen.rec .opt-state.chosen", "backgroundColor")) ===
+          (await themeColor("dark", ":root", "--ok-soft")),
     );
     await page.locator(".item", { hasText: "Q4" }).click();
     check(
