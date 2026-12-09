@@ -73,7 +73,7 @@ try {
   await page.locator("#visual-stale").waitFor();
   assert.equal(await page.locator(".mark.pending, #staged-list .sent").count(), 0);
   await page.locator("#regen").click();
-  await page.waitForFunction(() => document.querySelector("#visual-strip")?.textContent.includes("regenerating"));
+  await page.waitForFunction(() => document.querySelector("#visual-strip")?.textContent.toLowerCase().includes("regenerating"));
   const events = readFileSync(join(session, "events.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
   assert.deepEqual(events[1].actions, [{ type: "visualize", subagent: true }], "only the explicit Regenerate click requests a draw");
   assert.equal(events.length, 2);
