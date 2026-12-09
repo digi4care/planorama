@@ -1927,7 +1927,7 @@ footer .confirm {
   /* spinner: stop rotating, close the ring so it does not look broken */
   .spin {
     animation: pulse 1.6s ease-in-out infinite !important;
-    border-right-color: currentColor !important;
+    border-color: currentColor !important;
   }
   /* progress bar: stop travelling, become a full-width bar that pulses */
   #progress::after {
