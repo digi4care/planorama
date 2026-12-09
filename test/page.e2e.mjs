@@ -8,6 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { runFinishLoadingRegression } from "./finish-loading.e2e.mjs";
+import { runViewportAccessibilityChecks } from "./visual-accessibility.e2e.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_PKG ? pathToFileURL(process.env.PLAYWRIGHT_PKG) : "@playwright/test");
 const here = dirname(fileURLToPath(import.meta.url));
@@ -160,6 +161,16 @@ if (evidence) mkdirSync(evidence, { recursive: true });
 const capture = async (name) => {
   if (evidence) await page.screenshot({ path: join(evidence, name), fullPage: true });
 };
+const candidateScreenshotDir = process.env.GRILL_CANDIDATE_SCREENSHOT_DIR;
+if (candidateScreenshotDir) mkdirSync(candidateScreenshotDir, { recursive: true });
+const captureCandidate = candidateScreenshotDir
+  ? (name) =>
+      page.screenshot({
+        path: join(candidateScreenshotDir, name),
+        animations: "disabled",
+        fullPage: false,
+      })
+  : undefined;
 // WCAG contrast of two colours as the page resolves them under a theme (light-dark() included).
 // fg and bg are [selector, computed-style property]. One synchronous evaluate: nothing repaints.
 const contrast = (theme, fg, bg) =>
@@ -276,6 +287,7 @@ try {
   });
   await page.goto(url);
   await page.locator(".item").first().waitFor();
+  await runViewportAccessibilityChecks({ page, url, check, contrast, captureCandidate });
   // An old session (no axes, no levels, no ratings) renders as it always did.
   check(
     "old session: no level pill, no rating chips, no sidebar level words, no Levels button",
@@ -434,14 +446,13 @@ try {
     // theme: the toggle cycles system → light → dark. System follows the OS, the other two
     // override it, and the server keeps the choice so a reload (or the next grill) starts with it.
     const mode = () => page.locator("#theme-toggle").getAttribute("data-mode");
-    const isDark = () =>
-      page.evaluate(
-        () =>
-          getComputedStyle(document.body)
-            .backgroundColor.match(/\d+/g)
-            .slice(0, 3)
-            .reduce((n, v) => n + Number(v), 0) < 384,
-      );
+    const isDark = async () => {
+      const [background, darkSurface] = await Promise.all([
+        page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor),
+        themeColor("dark", "body", "backgroundColor"),
+      ]);
+      return background === darkSurface;
+    };
     const cycle = async () => {
       const r = page.waitForResponse(
         (x) => x.url().endsWith("/theme") && x.request().method() === "POST",
@@ -922,10 +933,20 @@ try {
         (await page.locator(".opt.rec .check").isHidden()) &&
         (await page.locator(".answered-line").count()) === 0,
     );
+    const chosenUsesSemanticSuccessSurface = (
+      await Promise.all(
+        ["light", "dark"].map(async (theme) => {
+          const [background, successSurface] = await Promise.all([
+            themeColor(theme, ".opt.chosen", "backgroundColor"),
+            themeColor(theme, ":root", "--ok-soft"),
+          ]);
+          return background === successSurface;
+        }),
+      )
+    ).every(Boolean);
     check(
-      "chosen option background is the green fill",
-      (await page.locator(".opt.chosen").evaluate((el) => getComputedStyle(el).backgroundColor)) ===
-        "rgb(227, 238, 229)",
+      "chosen option uses the semantic success surface in both themes",
+      chosenUsesSemanticSuccessSurface,
     );
     const answeredMutedTokens = (
       await Promise.all(
@@ -1389,6 +1410,18 @@ try {
         (await page.locator("#send-why").textContent()).includes(
           "Send and Finish are unavailable while a previous send is pending.",
         ),
+    );
+    const reducedMotionRing = await page.locator(".opt.pending .spin").evaluate((element) => {
+      const style = getComputedStyle(element);
+      return (
+        style.animationName === "pulse" &&
+        style.borderRightColor === style.color &&
+        element.getBoundingClientRect().width > 0
+      );
+    });
+    check(
+      "reduced motion keeps the pending indicator complete and legible without rotation",
+      reducedMotionRing,
     );
     await page.emulateMedia({ reducedMotion: "no-preference" });
     check(
@@ -2522,7 +2555,7 @@ try {
   );
   await page.locator("#clear-staged").click();
 
-  // dark mode: the highlight is a neutral off-white; Decide carefully keeps the red.
+  // Assert semantic roles rather than freezing palette values; careful red stays separate from the dark accent.
   const colorIn = (theme, sel, prop) =>
     page.evaluate(
       ([theme, sel, prop]) => {
@@ -2536,24 +2569,40 @@ try {
       [theme, sel, prop],
     );
   await page.locator('.item[data-q="q9"]').click();
-  const accDark = await colorIn("dark", ".opt.rec", "borderTopColor"),
-    accLight = await colorIn("light", ".opt.rec", "borderTopColor");
+  const [accDark, accLight, accentTokenDark, accentTokenLight] = await Promise.all([
+    themeColor("dark", ".opt.rec", "borderTopColor"),
+    themeColor("light", ".opt.rec", "borderTopColor"),
+    themeColor("dark", ":root", "--accent"),
+    themeColor("light", ":root", "--accent"),
+  ]);
   check(
-    "dark mode: the highlight colour is the neutral off-white; light mode keeps the terracotta",
-    accDark === "rgb(217, 209, 195)" && accLight === "rgb(154, 58, 38)",
-    `${accDark} / ${accLight}`,
+    "recommendation highlight uses the semantic --accent role in both themes",
+    accDark === accentTokenDark && accLight === accentTokenLight,
+    JSON.stringify({ accDark, accLight, accentTokenDark, accentTokenLight }),
   );
-  const carDark = await colorIn("dark", ".imp.careful", "color"),
-    carLight = await colorIn("light", ".imp.careful", "color");
+  const [carDark, carLight, carefulTokenDark, carefulTokenLight] = await Promise.all([
+    themeColor("dark", ".imp.careful", "color"),
+    themeColor("light", ".imp.careful", "color"),
+    themeColor("dark", ":root", "--careful"),
+    themeColor("light", ":root", "--careful"),
+  ]);
   check(
-    "dark mode: Decide carefully keeps its own red",
-    carDark === "rgb(224, 120, 92)" && carLight === "rgb(154, 58, 38)",
-    `${carDark} / ${carLight}`,
+    "careful importance uses --careful and stays distinct from the dark accent",
+    carDark === carefulTokenDark &&
+      carLight === carefulTokenLight &&
+      carDark !== accentTokenDark,
+    JSON.stringify({ carDark, carLight, carefulTokenDark, carefulTokenLight }),
   );
+  const [chipDark, chipLight, chipTokenDark, chipTokenLight] = await Promise.all([
+    themeColor("dark", ".chip.g", "backgroundColor"),
+    themeColor("light", ".chip.g", "backgroundColor"),
+    themeColor("dark", ":root", "--chip-g-bg"),
+    themeColor("light", ":root", "--chip-g-bg"),
+  ]);
   check(
-    "dark mode: chip tints switch to the dark pairs",
-    (await colorIn("dark", ".chip.g", "backgroundColor")) === "rgb(31, 43, 34)" &&
-      (await colorIn("light", ".chip.g", "backgroundColor")) === "rgb(227, 238, 229)",
+    "good chip background uses the semantic --chip-g-bg role in both themes",
+    chipDark === chipTokenDark && chipLight === chipTokenLight,
+    JSON.stringify({ chipDark, chipLight, chipTokenDark, chipTokenLight }),
   );
   for (const [sel, name] of [
     [".chip.g", "good"],
