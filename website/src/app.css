@@ -1926,6 +1926,9 @@ footer .confirm {
   }
   /* spinner: stop rotating, close the ring so it does not look broken */
   .spin {
+    /* Cancel transitions seeded by the global reduced-motion duration reset.
+       An active transition can outrank the important border-color below. */
+    transition: none !important;
     animation: pulse 1.6s ease-in-out infinite !important;
     border-color: currentColor !important;
   }
