@@ -907,7 +907,7 @@ function _page($$renderer, $$props) {
 			const d = drawing();
 			return !!d && Date.now() - Date.parse(String(d.since || 0)) > DRAW_GRACE_MS;
 		};
-		const visualViewAvailable = () => !!visual() || isVisualizing();
+		const visualViewAvailable = () => hasVisual();
 		const activeView = () => local.view === "visualize" && visualViewAvailable() ? "visualize" : "questions";
 		const st = (id) => local.staged[id] = local.staged[id] || {};
 		const prune = (id) => {

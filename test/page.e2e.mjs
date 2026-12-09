@@ -143,6 +143,14 @@ page.on("console", (m) => {
 });
 page.on("pageerror", (e) => errors.push(String(e)));
 const results = [];
+const questionsViewButton = (target = page) =>
+  target.getByRole("button", { name: "Questions", exact: true });
+const visualizeViewButton = (target = page) =>
+  target.getByRole("button", {
+    name: /^Visualize(?:, version \d+(?:, out of date)?)?$/,
+  });
+const visualizingViewButton = (target = page) =>
+  target.getByRole("button", { name: "Visualizing…", exact: true });
 const check = (name, ok, extra = "") => {
   results.push({ name, ok, extra });
   if (!ok) console.log("FAIL", name, extra);
@@ -985,9 +993,11 @@ try {
     check("send label counts 3", (await page.locator("#send").textContent()) === "Send 3 to Agent");
 
     check(
-      "header has a Visualize button before any visual exists",
-      (await page.locator("header #visualize").count()) === 1 &&
-        (await page.locator("#visualize").textContent()) === "Visualize" &&
+      "header exposes Questions and Visualize view buttons before any visual exists",
+      (await page.getByRole("group", { name: "View", exact: true }).count()) === 1 &&
+        (await questionsViewButton().count()) === 1 &&
+        (await visualizeViewButton().count()) === 1 &&
+        (await questionsViewButton().getAttribute("aria-pressed")) === "true" &&
         (await page.locator("body.visualize").count()) === 0,
     );
     check(
@@ -1452,7 +1462,7 @@ try {
     );
 
     // visualize: immediate event; the agent acknowledges at once and draws in the background, so grilling continues
-    await page.locator("#visualize").click();
+    await visualizeViewButton().click();
     const visEv = JSON.parse(await srv.nth(4));
     check(
       "visualize sends immediately as its own event",
@@ -1460,13 +1470,12 @@ try {
         JSON.stringify(visEv.actions) === JSON.stringify([{ type: "visualize", subagent: true }]),
       JSON.stringify(visEv.actions),
     );
-    await page.waitForFunction(() =>
-      document.getElementById("visualize").textContent.includes("Visualizing…"),
-    );
+    await visualizingViewButton().waitFor({ state: "visible" });
     check(
       "visualize in flight: disabled with a spinner, still on the questions view",
-      (await page.locator("#visualize").isDisabled()) &&
-        (await page.locator("#visualize .spin").count()) === 1 &&
+      (await visualizingViewButton().isDisabled()) &&
+        (await visualizingViewButton().locator(".spin").count()) === 1 &&
+        (await questionsViewButton().getAttribute("aria-pressed")) === "true" &&
         (await page.locator("body.visualize").count()) === 0,
     );
     // the agent acknowledges the send at once: handled = 3, a version-0 visual carrying `drawing`, no file yet
@@ -1492,8 +1501,8 @@ try {
     check(
       "first draw in the background: questions view stays, header keeps Visualizing…, no iframe request for v0",
       (await page.locator("body.visualize").count()) === 0 &&
-        (await page.locator("#visualize").isDisabled()) &&
-        (await page.locator("#visualize").textContent()).includes("Visualizing…") &&
+        (await visualizingViewButton().isDisabled()) &&
+        (await questionsViewButton().getAttribute("aria-pressed")) === "true" &&
         !((await page.locator("#visual-frame").getAttribute("src")) || "").includes("v=0"),
     );
     await page.locator(".item", { hasText: "Q3" }).click();
@@ -1521,8 +1530,8 @@ try {
     );
     check(
       "visualize button stays Visualizing… while the mid-draw send is pending",
-      (await page.locator("#visualize").isDisabled()) &&
-        (await page.locator("#visualize").textContent()).includes("Visualizing…"),
+      (await visualizingViewButton().isDisabled()) &&
+        (await questionsViewButton().getAttribute("aria-pressed")) === "true",
     );
     // the agent handles the mid-draw send while the draw is still running
     s.agent = { status: "waiting", since: new Date().toISOString(), handled: 4 };
@@ -1541,18 +1550,16 @@ try {
       (await page.locator("aside").textContent()).includes("Answered while drawing.") &&
         (await page.locator("aside .msg.pending").count()) === 0 &&
         (await page.locator("body.visualize").count()) === 0 &&
-        (await page.locator("#visualize").isDisabled()),
+        (await visualizingViewButton().isDisabled()),
     );
     // a first draw that runs over ten minutes releases the header button so the user can try again
     s.visual.drawing = { since: new Date(Date.now() - 11 * 60 * 1000).toISOString(), seq: 3 };
     writeState(s);
-    await page.waitForFunction(() => !document.getElementById("visualize").disabled, null, {
-      timeout: 5000,
-    });
+    await visualizeViewButton().waitFor({ state: "visible" });
     check(
       "stuck first draw: Visualize re-enabled with a note",
-      (await page.locator("#visualize").textContent()) === "Visualize" &&
-        ((await page.locator("#visualize").getAttribute("title")) || "").includes(
+      (await visualizeViewButton().count()) === 1 &&
+        ((await visualizeViewButton().getAttribute("title")) || "").includes(
           "over 10 minutes",
         ),
     );
@@ -1577,7 +1584,9 @@ try {
       "view flips to the visual by itself; list and card are hidden",
       (await page.locator("nav").isHidden()) &&
         (await page.locator("main").isHidden()) &&
-        (await page.locator("#visual-frame").isVisible()),
+        (await page.locator("#visual-frame").isVisible()) &&
+        (await visualizeViewButton().getAttribute("aria-pressed")) === "true" &&
+        (await questionsViewButton().getAttribute("aria-pressed")) === "false",
     );
     check(
       "iframe src carries the version and the sandbox has no same-origin",
@@ -1596,7 +1605,8 @@ try {
     );
     check(
       "header button now toggles back to the questions",
-      (await page.locator("#visualize").textContent()) === "Questions",
+      (await questionsViewButton().isEnabled()) &&
+        (await questionsViewButton().getAttribute("aria-pressed")) === "false",
     );
     check(
       "right panel is the visual's feedback thread",
@@ -1678,8 +1688,8 @@ try {
         (await page.locator("#visual-strip").textContent()).includes("regenerating…") &&
         (await page.locator("#visual-strip .spin").count()) === 1 &&
         (await page.locator("#regen").count()) === 0 &&
-        (await page.locator("#visualize").textContent()) === "Questions" &&
-        (await page.locator("#visualize").isEnabled()),
+        (await questionsViewButton().isEnabled()) &&
+        (await questionsViewButton().getAttribute("aria-pressed")) === "false",
     );
     await page.locator("#feedback-in").fill("And bigger type");
     await page.locator("#stage-feedback").click();
@@ -1724,13 +1734,14 @@ try {
         (await page.locator("#regen").count()) === 1 &&
         !(await page.locator("#regen").getAttribute("title")),
     );
-    await page.locator("#visualize").click();
+    await questionsViewButton().click();
     check(
       "toggling back restores the list and card",
       (await page.locator("body.visualize").count()) === 0 &&
         (await page.locator("nav .item").count()) > 0 &&
         (await page.locator(".card").count()) === 1 &&
-        (await page.locator("#visualize").textContent()).includes("Visual · v2"),
+        (await questionsViewButton().getAttribute("aria-pressed")) === "true" &&
+        (await visualizeViewButton().getAttribute("aria-pressed")) === "false",
     );
 
     // every question settled → Finish flashes; finish fires at once with whatever is staged
@@ -1830,7 +1841,7 @@ try {
       (await page.locator("#banner").textContent()).includes("docs/e2e-design.md") &&
         (await page.locator("#banner").textContent()).includes("docs/e2e-visual.html"),
     );
-    await page.locator("#visualize").click();
+    await visualizeViewButton().click();
     check(
       "finished: visual still viewable, composer and regenerate gone",
       (await page.locator("body.visualize").count()) === 1 &&
@@ -1847,7 +1858,7 @@ try {
         join(evidence, "page-events.jsonl"),
         readFileSync(join(session, "events.jsonl")),
       );
-    await page.locator("#visualize").click();
+    await questionsViewButton().click();
     check(
       "staging locked when finished, including disabled option buttons",
       (await page.locator("#free").count()) === 0 &&
@@ -2027,9 +2038,9 @@ try {
     );
     await page.locator(".item", { hasText: "Q5" }).click();
     await page.locator("#thread-in").fill("Typed on Q5, also not added");
-    await page.locator("#visualize").click();
+    await visualizeViewButton().click();
     await page.locator("#feedback-in").fill("Typed visual note, not added");
-    await page.locator("#visualize").click();
+    await questionsViewButton().click();
     await page.locator(".item", { hasText: "Q4" }).click();
     await page.locator("#free").fill("Unstaged free answer");
     check(
@@ -2066,7 +2077,7 @@ try {
           (await page.locator("aside .msg.staged [data-rm]").count()) === 1,
       );
     }
-    await page.locator("#visualize").click();
+    await visualizeViewButton().click();
     check(
       "typed: failed Send persists removable visual feedback",
       (await page.locator("#feedback-in").inputValue()) === "" &&
@@ -2078,7 +2089,7 @@ try {
       (await page.locator("aside .msg.staged").count()) === 0,
     );
     await page.locator("#feedback-in").fill("Typed visual note, not added");
-    await page.locator("#visualize").click();
+    await questionsViewButton().click();
     await page.locator(".item", { hasText: "Q3" }).click();
     await page.locator("aside [data-rm]").click();
     check(
@@ -2126,13 +2137,13 @@ try {
       "typed: the navigated-away box is cleared too",
       (await page.locator("#thread-in").inputValue()) === "",
     );
-    await page.locator("#visualize").click();
+    await visualizeViewButton().click();
     check(
       "typed: the visual feedback box is cleared",
       (await page.locator("#feedback-in").inputValue()) === "",
     );
     await capture("typed-feedback-sending.png");
-    await page.locator("#visualize").click();
+    await questionsViewButton().click();
     await page.reload();
     await page.locator(".item").first().waitFor();
     await page.locator(".item", { hasText: "Q3" }).click();
@@ -2745,14 +2756,14 @@ else {
       "lan: the theme toggle's POST /theme passes from a .local origin",
       (await themed).status() === 200,
     );
-    await lp.locator("#visualize").click();
+    await visualizeViewButton(lp).click();
     await lp.locator("#visual-frame").waitFor({ state: "visible" });
     check(
       "lan: the visual iframe loads through the token gate",
       (await lp.frameLocator("#visual-frame").locator("#lan-visual").textContent()) ===
         "LAN visual",
     );
-    await lp.locator("#visualize").click();
+    await questionsViewButton(lp).click();
     await lp.locator(".item", { hasText: "Q3" }).click();
     await lp.locator(".opt.rec").click();
     await lp.locator("#thread-in").fill("Typed over the LAN");

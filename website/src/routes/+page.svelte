@@ -144,7 +144,7 @@
     const d = drawing();
     return !!d && Date.now() - Date.parse(String(d.since || 0)) > DRAW_GRACE_MS;
   };
-  const visualViewAvailable = (): boolean => !!visual() || isVisualizing();
+  const visualViewAvailable = (): boolean => hasVisual();
   const activeView = (): ViewMode =>
     local.view === "visualize" && visualViewAvailable() ? "visualize" : "questions";
 
