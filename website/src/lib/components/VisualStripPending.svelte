@@ -7,8 +7,10 @@
   // strip passes the visual; this component owns no state.
   interface Props {
     v: VisualState;
+    drawStuck: boolean;
+    stuckNote: string;
   }
-  let { v }: Props = $props();
+  let { v, drawStuck, stuckNote }: Props = $props();
 </script>
 
-<span class="kind">{visualKind(v)}</span><span class="ver">first version on its way</span>
+<span class="kind">{visualKind(v)}</span><span class="ver">first version on its way</span>{#if drawStuck}<span id="visual-stuck" class="visual-state" role="status">{stuckNote}</span>{/if}

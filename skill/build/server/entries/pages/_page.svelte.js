@@ -159,7 +159,13 @@ function ThemeButton($$renderer, $$props) {
 // src/lib/components/PageHeader.svelte
 function PageHeader($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
-		let { banner, working, topic, docPath, intentText, levelled, terms, sPresent, viz, subagentHidden, useSubagent, unheard, agentDotClass, statusWorking, statusTimer, agentStatusText, theme, onVisualize, onSubagentChange, onCycleTheme } = $$props;
+		let { banner, working, topic, docPath, intentText, levelled, terms, sPresent, viz, subagentHidden, view, hasVisual, visualVersion, stale, useSubagent, unheard, agentDotClass, statusWorking, statusTimer, agentStatusText, theme, onVisualize, onSubagentChange, onCycleTheme, onQuestions } = $$props;
+		const visualizePrimary = () => !hasVisual && !viz.disabled && !viz.hidden;
+		function visualizeAriaLabel() {
+			if (viz.spin) return "Visualizing…";
+			if (!hasVisual) return "Visualize";
+			return `Visualize, version ${visualVersion}${stale ? ", out of date" : ""}`;
+		}
 		$$renderer.push(`<div id="banner"${attr_class(clsx(banner.cls))}>${escape_html(banner.text)}</div> <header${attr_class("", void 0, { "working": working })}><h1 id="topic">${escape_html(topic)}</h1> <span class="path" id="doc-path">${escape_html(docPath)}</span> `);
 		IntentLine($$renderer, { intentText });
 		$$renderer.push(`<!----> `);
@@ -168,10 +174,10 @@ function PageHeader($$renderer, $$props) {
 			terms,
 			sPresent
 		});
-		$$renderer.push(`<!----> <button id="visualize" type="button"${attr("hidden", viz.hidden)}${attr("disabled", viz.disabled, true)}${attr("title", viz.title)}>`);
-		if (viz.spin) $$renderer.push(`<!--[0--><span class="spin"></span>Visualizing…`);
-		else $$renderer.push(`<!--[-1-->${escape_html(viz.label)}`);
-		$$renderer.push(`<!--]--></button> <span id="subagent-opt"${attr("hidden", subagentHidden)}><input type="checkbox" id="use-subagent"${attr("checked", useSubagent, true)}/><label for="use-subagent">Use subagent</label><button type="button" id="subagent-info" class="info" aria-label="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster." data-tip="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.">i</button></span> <span class="status"${attr("title", unheard ? "Sends are saved. The agent picks them up when it listens again (on resume, it replays them in order)." : "")}><span${attr_class(clsx(agentDotClass))} id="agent-dot"></span><span id="agent-status">`);
+		$$renderer.push(`<!----> <div id="view-switch" role="group" aria-label="View"><button id="questions-view" type="button"${attr("aria-pressed", view === "questions")}>Questions</button> <button id="visualize" type="button"${attr("hidden", viz.hidden)}${attr("disabled", viz.disabled, true)}${attr("title", viz.title)}${attr("aria-pressed", view === "visualize")}${attr("aria-label", visualizeAriaLabel())}${attr_class("", void 0, { "primary": visualizePrimary() })}>`);
+		if (viz.spin) $$renderer.push(`<!--[0--><span class="spin" aria-hidden="true"></span>`);
+		else $$renderer.push("<!--[-1-->");
+		$$renderer.push(`<!--]-->${escape_html(viz.label)}<span class="view-version"${attr("hidden", !hasVisual)}>v${escape_html(visualVersion)}</span><span class="view-stale" aria-hidden="true"${attr("hidden", !hasVisual || !stale)}>●</span></button></div> <span id="subagent-opt"${attr("hidden", subagentHidden)}><input type="checkbox" id="use-subagent"${attr("checked", useSubagent, true)}/><label for="use-subagent">Use subagent</label><button type="button" id="subagent-info" class="info" aria-label="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster." data-tip="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.">i</button></span> <span class="status"${attr("title", unheard ? "Sends are saved. The agent picks them up when it listens again (on resume, it replays them in order)." : "")}><span${attr_class(clsx(agentDotClass))} id="agent-dot"></span><span id="agent-status">`);
 		if (statusWorking) $$renderer.push(`<!--[0--><span class="spin"></span> Agent working · ${escape_html(statusTimer)}`);
 		else $$renderer.push(`<!--[-1-->${escape_html(agentStatusText)}`);
 		$$renderer.push(`<!--]--></span></span> `);
@@ -556,10 +562,10 @@ function QuestionCard($$renderer, $$props) {
 // src/lib/components/VisualRegen.svelte
 function VisualRegen($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
-		let { isVisualizing, locked, regenTitle, onRegenerate } = $$props;
+		let { isVisualizing, regenDisabled, locked, regenTitle, onRegenerate } = $$props;
 		$$renderer.push(`<span class="right">`);
-		if (isVisualizing) $$renderer.push(`<!--[0--><span class="spin"></span> regenerating…`);
-		else if (!locked) $$renderer.push(`<!--[1--><button type="button" id="regen"${attr("title", regenTitle || void 0)}>Regenerate</button>`);
+		if (isVisualizing) $$renderer.push(`<!--[0--><span class="spin" aria-hidden="true"></span><span role="status">Regenerating…</span>`);
+		else if (!locked) $$renderer.push(`<!--[1--><button type="button" id="regen"${attr("title", regenTitle || void 0)}${attr("disabled", regenDisabled, true)}>Regenerate</button>`);
 		else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]--></span>`);
 	});
@@ -567,24 +573,35 @@ function VisualRegen($$renderer, $$props) {
 // src/lib/components/VisualStripPending.svelte
 function VisualStripPending($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
-		let { v } = $$props;
+		let { v, drawStuck, stuckNote } = $$props;
 		$$renderer.push(`<span class="kind">${escape_html(visualKind(v))}</span><span class="ver">first version on its way</span>`);
+		if (drawStuck) $$renderer.push(`<!--[0--><span id="visual-stuck" class="visual-state" role="status">${escape_html(stuckNote)}</span>`);
+		else $$renderer.push("<!--[-1-->");
+		$$renderer.push(`<!--]-->`);
 	});
 }
 // src/lib/components/VisualStrip.svelte
 function VisualStrip($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
-		let { v, hasVisual, isVisualizing, locked, regenTitle, onRegenerate } = $$props;
+		let { v, hasVisual, isVisualizing, drawStuck, stuckNote, regenDisabled, locked, regenTitle, onRegenerate } = $$props;
 		$$renderer.push(`<div id="visual-strip">`);
 		if (v) {
 			$$renderer.push("<!--[0-->");
 			if (hasVisual) {
-				$$renderer.push(`<!--[0--><span class="kind">${escape_html(visualKind(v))}</span> <span class="ver"><b>v${escape_html(v.version)}</b>${escape_html(v.note ? " · " + v.note : "")}${escape_html(v.at ? " · " + timeOf(v.at) : "")}</span> `);
-				if (v.stale) $$renderer.push(`<!--[0--><span id="visual-stale" role="status">Out of date · regenerate to include the latest decisions</span>`);
+				$$renderer.push(`<!--[0--><span class="kind">${escape_html(visualKind(v))}</span> <span class="ver"><b>v${escape_html(v.version)}</b>`);
+				if (v.note) $$renderer.push(`<!--[0--><span class="visual-note"${attr("title", v.note)}>· ${escape_html(v.note)}</span>`);
+				else $$renderer.push("<!--[-1-->");
+				$$renderer.push(`<!--]-->`);
+				if (v.at) $$renderer.push(`<!--[0--><span>· ${escape_html(timeOf(v.at))}</span>`);
+				else $$renderer.push("<!--[-1-->");
+				$$renderer.push(`<!--]--></span> `);
+				if (v.stale) $$renderer.push(`<!--[0--><span id="visual-stale" class="visual-state" role="status">Out of date <span>regenerate to include the latest decisions</span></span>`);
+				else if (!isVisualizing) $$renderer.push(`<!--[1--><span class="visual-ready visual-state" role="status">Ready</span>`);
 				else $$renderer.push("<!--[-1-->");
 				$$renderer.push(`<!--]--> `);
 				VisualRegen($$renderer, {
 					isVisualizing,
+					regenDisabled,
 					locked,
 					regenTitle,
 					onRegenerate
@@ -592,7 +609,11 @@ function VisualStrip($$renderer, $$props) {
 				$$renderer.push(`<!---->`);
 			} else {
 				$$renderer.push("<!--[-1-->");
-				VisualStripPending($$renderer, { v });
+				VisualStripPending($$renderer, {
+					v,
+					drawStuck,
+					stuckNote
+				});
 			}
 			$$renderer.push(`<!--]-->`);
 		} else $$renderer.push("<!--[-1-->");
@@ -602,17 +623,20 @@ function VisualStrip($$renderer, $$props) {
 // src/lib/components/VisualPane.svelte
 function VisualPane($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
-		let { v, hasVisual, isVisualizing, locked, regenTitle, onRegenerate } = $$props;
+		let { v, hasVisual, isVisualizing, drawStuck, stuckNote, regenDisabled, locked, regenTitle, onRegenerate } = $$props;
 		$$renderer.push(`<section id="visual">`);
 		VisualStrip($$renderer, {
 			v,
 			hasVisual,
 			isVisualizing,
+			drawStuck,
+			stuckNote,
+			regenDisabled,
 			locked,
 			regenTitle,
 			onRegenerate
 		});
-		$$renderer.push(`<!----> <div id="visual-wait"${attr("hidden", !v || hasVisual)}><span class="spin"></span>Drawing the first version…</div> <iframe id="visual-frame" title="Visual" sandbox="allow-scripts"${attr("hidden", !!v && !hasVisual)}></iframe></section>`);
+		$$renderer.push(`<!----> <div id="visual-wait" role="status"${attr("hidden", hasVisual || !v && !isVisualizing)}><span class="spin" aria-hidden="true"></span>Drawing the first version…</div> <iframe id="visual-frame" title="Visual" sandbox="allow-scripts"${attr("hidden", !hasVisual)}></iframe></section>`);
 	});
 }
 // src/lib/components/ThreadMessages.svelte
@@ -883,7 +907,8 @@ function _page($$renderer, $$props) {
 			const d = drawing();
 			return !!d && Date.now() - Date.parse(String(d.since || 0)) > DRAW_GRACE_MS;
 		};
-		const activeView = () => local.view === "visualize" && hasVisual() ? "visualize" : "questions";
+		const visualViewAvailable = () => !!visual() || isVisualizing();
+		const activeView = () => local.view === "visualize" && visualViewAvailable() ? "visualize" : "questions";
 		const st = (id) => local.staged[id] = local.staged[id] || {};
 		const prune = (id) => {
 			const s = local.staged[id];
@@ -909,12 +934,6 @@ function _page($$renderer, $$props) {
 				kind: sameKeys(sorted, recKeys(q)) ? "accept" : "option",
 				options: sorted
 			});
-		}
-		function stageThread(id, text) {
-			const s = st(id);
-			s.thread = s.thread || [];
-			s.thread.push(text);
-			if (local.drafts[id]) delete local.drafts[id].thread;
 		}
 		function stageDefer(id) {
 			const s = st(id);
@@ -1187,6 +1206,9 @@ function _page($$renderer, $$props) {
 			if (hasVisual()) local.view = activeView() === "visualize" ? "questions" : "visualize";
 			else visualize();
 		}
+		function onQuestions() {
+			if (local.view !== "questions") local.view = "questions";
+		}
 		const regenTitle = () => {
 			const gate = sendState(false);
 			return gate.disabled ? gate.why || "the agent is busy" : drawStuck() ? DRAW_STUCK_NOTE : "";
@@ -1333,6 +1355,10 @@ function _page($$renderer, $$props) {
 			levelled: levelled(),
 			terms: terms(),
 			sPresent: false,
+			view: activeView(),
+			hasVisual: hasVisual(),
+			visualVersion: hasVisual() ? Number(visual()?.version) : null,
+			stale: !!visual()?.stale,
 			viz: viz(),
 			subagentHidden: subagentHidden(),
 			useSubagent: useSubagent(),
@@ -1343,6 +1369,7 @@ function _page($$renderer, $$props) {
 			agentStatusText: agentStatusText(),
 			theme,
 			onVisualize,
+			onQuestions,
 			onSubagentChange,
 			onCycleTheme: cycleTheme
 		});
@@ -1379,23 +1406,30 @@ function _page($$renderer, $$props) {
 			v: visual(),
 			hasVisual: hasVisual(),
 			isVisualizing: isVisualizing(),
+			drawStuck: drawStuck(),
+			stuckNote: drawStuck() ? DRAW_STUCK_NOTE : "",
+			regenDisabled: sendState(false).disabled,
 			locked: locked(),
 			regenTitle: regenTitle(),
 			onRegenerate: visualize
 		});
 		$$renderer.push(`<!----> <aside id="aside">`);
-		if (inVisualView() && feedbackVisual()) {
+		if (inVisualView()) {
 			$$renderer.push("<!--[0-->");
-			FeedbackPanel($$renderer, {
-				v: feedbackVisual(),
-				draft: visualDraft(),
-				vfeedback: local.vfeedback,
-				pendFeedback: pendingOfType("visual-feedback"),
-				locked: locked(),
-				onRemoveFeedback: removeFeedback,
-				onFeedbackInput,
-				onStageFeedback: stageFeedback
-			});
+			if (feedbackVisual()) {
+				$$renderer.push("<!--[0-->");
+				FeedbackPanel($$renderer, {
+					v: feedbackVisual(),
+					draft: visualDraft(),
+					vfeedback: local.vfeedback,
+					pendFeedback: pendingOfType("visual-feedback"),
+					locked: locked(),
+					onRemoveFeedback: removeFeedback,
+					onFeedbackInput,
+					onStageFeedback: stageFeedback
+				});
+			} else $$renderer.push("<!--[-1-->");
+			$$renderer.push(`<!--]-->`);
 		} else if (selectedQ()) {
 			$$renderer.push("<!--[1-->");
 			DiscussionPanel($$renderer, {
@@ -1403,7 +1437,7 @@ function _page($$renderer, $$props) {
 				vm: discussionVM(selectedQ()),
 				onRemoveThread: removeThread,
 				onThreadInput,
-				onStageThread: stageThread
+				onStageThread
 			});
 		} else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]--></aside> `);

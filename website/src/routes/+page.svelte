@@ -144,8 +144,9 @@
     const d = drawing();
     return !!d && Date.now() - Date.parse(String(d.since || 0)) > DRAW_GRACE_MS;
   };
+  const visualViewAvailable = (): boolean => !!visual() || isVisualizing();
   const activeView = (): ViewMode =>
-    local.view === "visualize" && hasVisual() ? "visualize" : "questions";
+    local.view === "visualize" && visualViewAvailable() ? "visualize" : "questions";
 
   // ---- polling ----
   async function poll(): Promise<void> {
@@ -398,8 +399,7 @@
   // The Visualize button before the first state stays hidden, as the static placeholder had it.
   const viz: VisualizeControl = $derived.by((): VisualizeControl => {
     if (!S) return { hidden: true, disabled: false, title: "", label: "Visualize", spin: false };
-    const currentVisual = visual();
-    if (currentVisual && hasVisual()) return { hidden: false, disabled: false, title: "", label: activeView() === "visualize" ? "Questions" : `Visual · v${currentVisual.version}`, spin: false };
+    if (hasVisual()) return { hidden: false, disabled: false, title: activeView() === "visualize" ? "Show questions" : "Show visual", label: "Visualize", spin: false };
     if (locked()) return { hidden: true, disabled: false, title: "", label: "Visualize", spin: false };
     if (isVisualizing()) return { hidden: false, disabled: true, title: "", label: "Visualizing…", spin: true };
     const gate = sendState(false);
@@ -413,8 +413,9 @@
     setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]);
     fetch(withToken("/theme"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ theme }) }).catch(() => {});
   }
-  // The Visualize button doubles as the view toggle once a visual exists.
+  // The Visualize segment starts the first draw, then keeps the existing view-toggle semantics.
   function onVisualize(): void { if (hasVisual()) { local.view = activeView() === "visualize" ? "questions" : "visualize"; commit(); } else void visualize(); }
+  function onQuestions(): void { if (local.view !== "questions") { local.view = "questions"; commit(); } }
 
   // ---- body class for the visualize view ----
   // body.visualize drives the visualize layout in CSS; the effect runs client-side only.
@@ -581,6 +582,10 @@
   levelled={levelled}
   terms={terms}
   sPresent={!!S}
+  view={activeView()}
+  hasVisual={hasVisual()}
+  visualVersion={hasVisual() ? Number(visual()?.version) : null}
+  stale={!!visual()?.stale}
   viz={viz}
   subagentHidden={subagentHidden}
   useSubagent={useSubagent()}
@@ -591,6 +596,7 @@
   agentStatusText={agentStatusText}
   theme={theme}
   onVisualize={onVisualize}
+  onQuestions={onQuestions}
   onSubagentChange={onSubagentChange}
   onCycleTheme={cycleTheme}
 />
@@ -627,29 +633,34 @@
   v={visual()}
   hasVisual={hasVisual()}
   isVisualizing={isVisualizing()}
+  drawStuck={drawStuck()}
+  stuckNote={drawStuck() ? DRAW_STUCK_NOTE : ""}
+  regenDisabled={sendState(false).disabled}
   locked={locked()}
   regenTitle={regenTitle()}
   onRegenerate={visualize}
 />
 <aside id="aside">
-  {#if inVisualView && feedbackVisual}
-    <FeedbackPanel
-      v={feedbackVisual}
-      draft={visualDraft}
-      vfeedback={local.vfeedback}
-      pendFeedback={pendingOfType("visual-feedback")}
-      locked={locked()}
-      onRemoveFeedback={removeFeedback}
-      onFeedbackInput={onFeedbackInput}
-      onStageFeedback={stageFeedback}
-    />
+  {#if inVisualView}
+    {#if feedbackVisual}
+      <FeedbackPanel
+        v={feedbackVisual}
+        draft={visualDraft}
+        vfeedback={local.vfeedback}
+        pendFeedback={pendingOfType("visual-feedback")}
+        locked={locked()}
+        onRemoveFeedback={removeFeedback}
+        onFeedbackInput={onFeedbackInput}
+        onStageFeedback={stageFeedback}
+      />
+    {/if}
   {:else if selectedQ}
     <DiscussionPanel
       q={selectedQ}
       vm={discussionVM(selectedQ)}
       onRemoveThread={removeThread}
       onThreadInput={onThreadInput}
-      onStageThread={stageThread}
+      onStageThread={onStageThread}
     />
   {/if}
 </aside>

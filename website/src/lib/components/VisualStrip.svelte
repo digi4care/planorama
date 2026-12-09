@@ -12,22 +12,29 @@
     v: VisualState | null;
     hasVisual: boolean;
     isVisualizing: boolean;
+    drawStuck: boolean;
+    stuckNote: string;
+    regenDisabled: boolean;
     locked: boolean;
     regenTitle: string;
     onRegenerate: () => Promise<void>;
   }
-  let { v, hasVisual, isVisualizing, locked, regenTitle, onRegenerate }: Props = $props();
+  let { v, hasVisual, isVisualizing, drawStuck, stuckNote, regenDisabled, locked, regenTitle, onRegenerate }: Props = $props();
 </script>
 
 <div id="visual-strip">
   {#if v}
     {#if hasVisual}
       <span class="kind">{visualKind(v)}</span>
-      <span class="ver"><b>v{v.version}</b>{v.note ? " · " + v.note : ""}{v.at ? " · " + timeOf(v.at) : ""}</span>
-      {#if v.stale}<span id="visual-stale" role="status">Out of date · regenerate to include the latest decisions</span>{/if}
-      <VisualRegen isVisualizing={isVisualizing} locked={locked} regenTitle={regenTitle} onRegenerate={onRegenerate} />
+      <span class="ver"><b>v{v.version}</b>{#if v.note}<span class="visual-note" title={v.note}> · {v.note}</span>{/if}{#if v.at}<span> · {timeOf(v.at)}</span>{/if}</span>
+      {#if v.stale}
+        <span id="visual-stale" class="visual-state" role="status">Out of date <span>regenerate to include the latest decisions</span></span>
+      {:else if !isVisualizing}
+        <span class="visual-ready visual-state" role="status">Ready</span>
+      {/if}
+      <VisualRegen isVisualizing={isVisualizing} regenDisabled={regenDisabled} locked={locked} regenTitle={regenTitle} onRegenerate={onRegenerate} />
     {:else}
-      <VisualStripPending v={v} />
+      <VisualStripPending v={v} drawStuck={drawStuck} stuckNote={stuckNote} />
     {/if}
   {/if}
 </div>
