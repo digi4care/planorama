@@ -9,11 +9,12 @@
   // callbacks; this component owns no state.
   interface Props {
     locked: boolean;
-    sendCount: number;
+    stagedCount: number;
     stagedParts: string[];
+    hasTypedNote: boolean;
     pending: PendingSend | null;
     pendingQueued: boolean;
-    unstagedNote: string;
+    hasUnstagedAnswer: boolean;
     sendLabel: string;
     sendWhy: string;
     sendDisabled: boolean;
@@ -30,11 +31,12 @@
   }
   let {
     locked,
-    sendCount,
+    stagedCount,
     stagedParts,
+    hasTypedNote,
     pending,
     pendingQueued,
-    unstagedNote,
+    hasUnstagedAnswer,
     sendLabel,
     sendWhy,
     sendDisabled,
@@ -52,9 +54,13 @@
 </script>
 
 <footer>
-  <span class="staged-list" id="staged-list"><StagedSummary locked={locked} sendCount={sendCount} stagedParts={stagedParts} pending={pending} pendingQueued={pendingQueued} unstagedNote={unstagedNote} /></span>
+  <div class="footer-status">
+    <div class="staged-list" id="staged-list"><StagedSummary locked={locked} {stagedCount} {stagedParts} pending={pending} {pendingQueued} {hasTypedNote} {hasUnstagedAnswer} /></div>
+  </div>
   <span class="warn" id="send-why">{sendWhy}</span>
-  <span class="hint">⌘↩ send</span>
-  <FinishArea showFinish={showFinish} finishing={finishing} confirming={confirming} finishDisabled={finishDisabled} finishReady={finishReady} finishTitle={finishTitle} onFinishAsk={onFinishAsk} onFinishNow={onFinishNow} onFinishCancel={onFinishCancel} />
-  <button class="primary" id="send" type="button" disabled={sendDisabled} onclick={onSend}>{sendLabel}</button>
+  <div class="footer-actions">
+    <span class="hint">⌘↩ send</span>
+    <FinishArea showFinish={showFinish} finishing={finishing} confirming={confirming} finishDisabled={finishDisabled} finishReady={finishReady} finishTitle={finishTitle} onFinishAsk={onFinishAsk} onFinishNow={onFinishNow} onFinishCancel={onFinishCancel} />
+    <button class="primary" id="send" type="button" disabled={sendDisabled} onclick={onSend}>{sendLabel}</button>
+  </div>
 </footer>

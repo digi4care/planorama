@@ -1609,29 +1609,72 @@ aside .compose button {
 footer {
   grid-row: 4;
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "status actions"
+    "reason actions";
   align-items: center;
-  gap: 12px 14px;
+  gap: 6px 16px;
   min-height: 56px;
   padding: 12px 24px;
   border-top: 1px solid var(--rule);
   background: var(--panel);
 }
+footer .footer-status {
+  grid-area: status;
+  min-width: 0;
+}
 footer .staged-list {
   font-size: 13px;
   color: var(--ink-2);
-  flex: 1 1 220px;
   min-width: 0;
 }
 footer .staged-list b {
   color: var(--stage-text);
+}
+footer .summary-stack {
+  display: grid;
+  gap: 4px;
+}
+footer .summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+footer .summary-label {
+  color: var(--ink);
+  font-weight: 600;
+}
+footer .summary-helper {
+  flex: 1 1 100%;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+footer #unstaged-note {
+  color: var(--ink-2);
+  font-weight: 600;
 }
 footer .staged-list .sent {
   color: var(--stage-text);
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+footer #send-why {
+  grid-area: reason;
+  min-width: 0;
+}
+footer .footer-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
 }
 #finish.ready {
   background: var(--ok);
@@ -1679,6 +1722,7 @@ footer .confirm {
   font-size: 13px;
   color: var(--ink-2);
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -1727,7 +1771,8 @@ footer .confirm {
 
 @media (max-width: 760px) {
   html {
-    scroll-padding-bottom: 160px;
+    --mobile-footer-clearance: max(240px, calc(35dvh + env(safe-area-inset-bottom)));
+    scroll-padding-bottom: var(--mobile-footer-clearance);
   }
   body {
     grid-template-columns: minmax(0, 1fr);
@@ -1779,7 +1824,7 @@ footer .confirm {
 
   main {
     overflow-y: visible;
-    padding: 20px 16px 152px;
+    padding: 20px 16px var(--mobile-footer-clearance);
   }
   .card h2 {
     font-size: 22px;
@@ -1795,7 +1840,7 @@ footer .confirm {
   aside {
     border-left: 0;
     border-top: 1px solid var(--rule);
-    padding-bottom: 152px;
+    padding-bottom: var(--mobile-footer-clearance);
   }
   aside .msgs {
     overflow-y: visible;
@@ -1805,12 +1850,28 @@ footer .confirm {
     position: sticky;
     bottom: 0;
     z-index: 10;
-    flex-wrap: wrap;
-    gap: 8px 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "status" "reason" "actions";
+    align-items: stretch;
+    gap: 8px;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   }
-  footer .warn {
-    flex: 0 1 100%;
+  footer .footer-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+  footer .hint {
+    justify-self: end;
+  }
+  footer #finish-area,
+  footer .footer-actions #send,
+  footer #finish-area #finish,
+  footer #finish-area #finish-yes,
+  footer #finish-area #finish-no {
+    width: 100%;
+    min-width: 0;
   }
 
   #terms,

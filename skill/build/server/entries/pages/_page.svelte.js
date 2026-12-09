@@ -781,68 +781,74 @@ function FinishArea($$renderer, $$props) {
 }
 // src/lib/components/PendingSent.svelte
 function PendingSent($$renderer, $$props) {
-	$$renderer.component(($$renderer) => {
-		let { pending, pendingQueued } = $$props;
-		if (pending) {
-			$$renderer.push(`<!--[0--><span class="sent">`);
-			if (pendingQueued) $$renderer.push(`<!--[0-->Sent #${escape_html(pending.seq)} · queued until an agent listens`);
-			else $$renderer.push(`<!--[-1--><span class="spin"></span>Sent #${escape_html(pending.seq)} · waiting for the agent`);
-			$$renderer.push(`<!--]--></span>`);
-		} else $$renderer.push("<!--[-1-->");
-		$$renderer.push(`<!--]-->`);
-	});
+	let { pending, pendingQueued } = $$props;
+	if (pending) {
+		$$renderer.push(`<!--[0--><div class="summary-row pending-row" role="status"><span class="sent">`);
+		if (pendingQueued) $$renderer.push(`<!--[0-->Queued · no agent is listening`);
+		else $$renderer.push(`<!--[-1-->Sent · waiting for agent`);
+		$$renderer.push(`<!--]--></span>`);
+		if (pendingQueued) $$renderer.push(`<!--[0--><span class="summary-helper">Delivered when an agent listens.</span>`);
+		else $$renderer.push("<!--[-1-->");
+		$$renderer.push(`<!--]--></div>`);
+	} else $$renderer.push("<!--[-1-->");
+	$$renderer.push(`<!--]-->`);
 }
 // src/lib/components/StagedSummaryLine.svelte
 function StagedSummaryLine($$renderer, $$props) {
-	$$renderer.component(($$renderer) => {
-		let { sendCount, stagedParts, pending, pendingQueued, unstagedNote } = $$props;
-		if (sendCount) {
-			$$renderer.push(`<!--[0--><b>${escape_html(sendCount)} staged</b> · ${escape_html(stagedParts.join(" · "))}`);
-			if (pending) $$renderer.push(`<!--[0--> · `);
-			else $$renderer.push("<!--[-1-->");
-			$$renderer.push(`<!--]-->`);
-		} else if (!pending) $$renderer.push(`<!--[1-->Nothing staged. Pick an option or write in the discussion.`);
-		else $$renderer.push("<!--[-1-->");
-		$$renderer.push(`<!--]-->`);
-		PendingSent($$renderer, {
-			pending,
-			pendingQueued
-		});
-		$$renderer.push(`<!---->`);
-		if (unstagedNote) $$renderer.push(`<!--[0--> <span class="warn" id="unstaged-note">${escape_html(unstagedNote)}</span>`);
-		else $$renderer.push("<!--[-1-->");
-		$$renderer.push(`<!--]-->`);
+	let { stagedCount, stagedParts, pending, pendingQueued, hasTypedNote, hasUnstagedAnswer } = $$props;
+	$$renderer.push(`<div class="summary-stack">`);
+	if (stagedCount || hasTypedNote) {
+		$$renderer.push(`<!--[0--><div class="summary-row"><span class="summary-label">Will be sent</span> <b>${escape_html(stagedCount)} staged</b> <!--[-->`);
+		const each_array = ensure_array_like(stagedParts);
+		for (let $$index = 0, $$length = each_array.length; $$index < $$length; $$index++) {
+			let part = each_array[$$index];
+			$$renderer.push(`<span>${escape_html(part)}</span>`);
+		}
+		$$renderer.push(`<!--]--></div>`);
+	} else $$renderer.push("<!--[-1-->");
+	$$renderer.push(`<!--]--> `);
+	if (hasTypedNote) $$renderer.push(`<!--[0--><div class="summary-row">Draft note · included with Send or Finish</div>`);
+	else $$renderer.push("<!--[-1-->");
+	$$renderer.push(`<!--]--> `);
+	if (hasUnstagedAnswer) $$renderer.push(`<!--[0--><div class="summary-row summary-unstaged"><span id="unstaged-note">Free-text answer · not staged</span> <span class="summary-helper">Stage this answer to include it.</span></div>`);
+	else $$renderer.push("<!--[-1-->");
+	$$renderer.push(`<!--]--> `);
+	PendingSent($$renderer, {
+		pending,
+		pendingQueued
 	});
+	$$renderer.push(`<!----></div>`);
 }
 // src/lib/components/StagedSummary.svelte
 function StagedSummary($$renderer, $$props) {
-	let { locked, sendCount, stagedParts, pending, pendingQueued, unstagedNote } = $$props;
-	if (locked) $$renderer.push(`<!--[0-->This grill is finished.`);
-	else {
-		$$renderer.push("<!--[-1-->");
+	let { locked, stagedCount, stagedParts, pending, pendingQueued, hasTypedNote, hasUnstagedAnswer } = $$props;
+	if (!locked) {
+		$$renderer.push("<!--[0-->");
 		StagedSummaryLine($$renderer, {
-			sendCount,
+			stagedCount,
 			stagedParts,
 			pending,
 			pendingQueued,
-			unstagedNote
+			hasTypedNote,
+			hasUnstagedAnswer
 		});
-	}
+	} else $$renderer.push("<!--[-1-->");
 	$$renderer.push(`<!--]-->`);
 }
 // src/lib/components/PageFooter.svelte
 function PageFooter($$renderer, $$props) {
-	let { locked, sendCount, stagedParts, pending, pendingQueued, unstagedNote, sendLabel, sendWhy, sendDisabled, showFinish, finishing, confirming, finishDisabled, finishReady, finishTitle, onSend, onFinishAsk, onFinishNow, onFinishCancel } = $$props;
-	$$renderer.push(`<footer><span class="staged-list" id="staged-list">`);
+	let { locked, stagedCount, stagedParts, hasTypedNote, pending, pendingQueued, hasUnstagedAnswer, sendLabel, sendWhy, sendDisabled, showFinish, finishing, confirming, finishDisabled, finishReady, finishTitle, onSend, onFinishAsk, onFinishNow, onFinishCancel } = $$props;
+	$$renderer.push(`<footer><div class="footer-status"><div class="staged-list" id="staged-list">`);
 	StagedSummary($$renderer, {
 		locked,
-		sendCount,
+		stagedCount,
 		stagedParts,
 		pending,
 		pendingQueued,
-		unstagedNote
+		hasTypedNote,
+		hasUnstagedAnswer
 	});
-	$$renderer.push(`<!----></span> <span class="warn" id="send-why">${escape_html(sendWhy)}</span> <span class="hint">⌘↩ send</span> `);
+	$$renderer.push(`<!----></div></div> <span class="warn" id="send-why">${escape_html(sendWhy)}</span> <div class="footer-actions"><span class="hint">⌘↩ send</span> `);
 	FinishArea($$renderer, {
 		showFinish,
 		finishing,
@@ -854,7 +860,7 @@ function PageFooter($$renderer, $$props) {
 		onFinishNow,
 		onFinishCancel
 	});
-	$$renderer.push(`<!----> <button class="primary" id="send" type="button"${attr("disabled", sendDisabled, true)}>${escape_html(sendLabel)}</button></footer>`);
+	$$renderer.push(`<!----> <button class="primary" id="send" type="button"${attr("disabled", sendDisabled, true)}>${escape_html(sendLabel)}</button></div></footer>`);
 }
 // src/routes/+page.svelte
 function _page($$renderer, $$props) {
@@ -980,10 +986,13 @@ function _page($$renderer, $$props) {
 		const isFinishing = () => pendingOfType("finish").length > 0;
 		const allSettled = () => qs().length > 0 && !qs().some(isOpen);
 		const unheard = () => false;
-		function stagedCount() {
-			let n = local.vfeedback.length + typedNotes().length;
+		function explicitStagedCount() {
+			let n = local.vfeedback.length;
 			for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0);
 			return n;
+		}
+		function stagedCount() {
+			return explicitStagedCount() + typedNotes().length;
 		}
 		const typed = (draft, key) => draft && typeof draft[key] === "string" ? draft[key].trim() : "";
 		const typedNotes = () => Object.entries(local.drafts).filter(([id, draft]) => typed(draft, "thread") && (id === "__visual" ? hasVisual() : !!byId(id))).map(([id, draft]) => ({
@@ -1098,7 +1107,7 @@ function _page($$renderer, $$props) {
 			} catch {
 				response = null;
 			}
-			if (!result.ok) sendError = "Send failed: " + (result.error || response?.status || "no server");
+			if (!result.ok) sendError = "Send failed. Your staged items are still here.";
 			return result.ok ? result : null;
 		}
 		async function send() {
@@ -1286,23 +1295,31 @@ function _page($$renderer, $$props) {
 		function stagedParts() {
 			const parts = Object.entries(local.staged).map(([id, staged]) => stagedEntryPart(id, staged));
 			if (local.vfeedback.length) parts.push(`visual +${local.vfeedback.length} msg`);
-			for (const { id } of typedNotes()) parts.push(`${id === "__visual" ? "visual" : id.toUpperCase()} +1 msg typed`);
 			return parts;
 		}
 		const sendGate = derived(() => {
 			return sendState();
 		});
 		const sendCount = derived(stagedCount);
+		const stagedItemCount = derived(explicitStagedCount);
+		const hasTypedNote = derived(() => typedNotes().length > 0);
+		const hasUnstagedAnswer = derived(() => typedAnswers().length > 0);
 		const sendLabel = derived(() => sendCount() ? `Send ${sendCount()} to Agent` : "Send to Agent");
-		const sendWhy = derived(() => sendError || sendGate().why);
 		const finishGate = derived(() => sendState(false));
 		const finishReady = derived(() => allSettled() && {}.status !== "working" && !lastPending() && true);
 		const finishTitle = derived(() => finishReady() ? "Every question is settled. Finish writes the design doc." : finishGate().disabled && finishGate().why ? finishGate().why : void 0);
-		const unstagedIds = derived(() => typedAnswers().map((id) => id.toUpperCase()));
-		function unstagedText() {
-			const many = unstagedIds().length > 1;
-			return `${many ? "Typed answers on " + unstagedIds().join(", ") + " are" : "Typed answer on " + unstagedIds()[0] + " is"} not staged and will not be sent; press Stage text to include ${many ? "them" : "it"}.`;
-		}
+		const sendWhy = derived(() => {
+			if (locked()) return "Grill finished. Actions are locked.";
+			if (sendError) return sendError;
+			if (finishGate().why) return finishGate().why;
+			if (finishGate().disabled) {
+				const reason = agentWorking() ? "Send and Finish are unavailable while the agent is working." : lastPending() ? "Send and Finish are unavailable while a previous send is pending." : "Send and Finish are unavailable right now.";
+				return sendCount() ? reason : `${reason} Nothing staged. Stage an item to enable Send.`;
+			}
+			if (sendGate().why) return sendGate().why;
+			if (sendGate().disabled && !sendCount()) return "Nothing staged. Stage an item to enable Send.";
+			return "";
+		});
 		const pageTopic = derived(() => "grill");
 		const docPath = derived(() => "");
 		const subagentHidden = derived(() => true);
@@ -1311,7 +1328,6 @@ function _page($$renderer, $$props) {
 		const headerTimer = derived(() => fmtMs(now - Date.parse(String({}.since || 0))));
 		const visualDraft = derived(() => local.drafts.__visual || {});
 		const feedbackVisual = derived(visual);
-		const unstagedNote = derived(() => unstagedIds().length ? unstagedText() : "");
 		const inVisualView = derived(() => activeView() === "visualize");
 		derived(() => "No questions yet.");
 		const isStaged = (id) => !!local.staged[id];
@@ -1449,11 +1465,12 @@ function _page($$renderer, $$props) {
 		$$renderer.push(`<!--]--></aside> `);
 		PageFooter($$renderer, {
 			locked: locked(),
-			sendCount: sendCount(),
+			stagedCount: stagedItemCount(),
 			stagedParts: stagedParts(),
+			hasTypedNote: hasTypedNote(),
 			pending: lastPending(),
 			pendingQueued: unheard(),
-			unstagedNote: unstagedNote(),
+			hasUnstagedAnswer: hasUnstagedAnswer(),
 			sendLabel: sendLabel(),
 			sendWhy: sendWhy(),
 			sendDisabled: sendGate().disabled,

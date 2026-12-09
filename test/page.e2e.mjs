@@ -325,6 +325,12 @@ try {
     );
     check("send disabled with nothing staged", await page.locator("#send").isDisabled());
     check(
+      "disabled Send explains that an item must be staged",
+      (await page.locator("#send-why").textContent()).includes(
+        "Nothing staged. Stage an item to enable Send.",
+      ),
+    );
+    check(
       "no Accept button (clicking the recommended option is the accept)",
       (await page.locator("#accept").count()) === 0,
     );
@@ -798,9 +804,12 @@ try {
       (await page.locator("#explore").isDisabled()) &&
         (await page.locator("#send").textContent()) === "Send 2 to Agent",
     );
+    await page.locator("#staged-list [role='status']").waitFor({ state: "visible" });
     check(
-      "footer shows the explore send as sent",
-      (await page.locator("#staged-list").textContent()).includes("Sent #1"),
+      "footer identifies the explore send as queued",
+      (await page.locator("#staged-list [role='status']").textContent()).includes(
+        "Queued · no agent is listening",
+      ),
     );
     check(
       "nav shows staged",
@@ -830,9 +839,13 @@ try {
       (await page.locator("#free").inputValue()) === "draft text that should survive reload",
     );
     check(
-      "send stays disabled while a send is pending (nothing handled yet)",
+      "send and Finish stay disabled with a reason while a send is pending",
       (await page.locator("#send").isDisabled()) &&
-        (await page.locator("#send").textContent()) === "Send 2 to Agent",
+        (await page.locator("#send").textContent()) === "Send 2 to Agent" &&
+        (await page.locator("#finish").isDisabled()) &&
+        (await page.locator("#send-why").textContent()).includes(
+          "Send and Finish are unavailable while a previous send is pending.",
+        ),
     );
     let s0 = fixture();
     s0.agent = { status: "waiting", since: new Date().toISOString(), handled: 1 };
@@ -1093,6 +1106,25 @@ try {
           element.scrollWidth <= element.clientWidth + 1
         );
       });
+    const unobscuredWhileFocused = (locator) =>
+      locator.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const x = bounds.left + bounds.width / 2;
+        const y = bounds.top + bounds.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return (
+          element instanceof HTMLButtonElement &&
+          document.activeElement === element &&
+          !element.disabled &&
+          bounds.width > 0 &&
+          bounds.height > 0 &&
+          bounds.left >= 0 &&
+          bounds.right <= document.documentElement.clientWidth &&
+          bounds.top >= 0 &&
+          bounds.bottom <= document.documentElement.clientHeight &&
+          (hit === element || element.contains(hit))
+        );
+      });
     const narrowPageWidth = await page.evaluate(() => ({
       scroll: document.documentElement.scrollWidth,
       client: document.documentElement.clientWidth,
@@ -1134,6 +1166,21 @@ try {
         (await fitsNarrowWidth(exploreTable)) &&
         exploreFits,
       JSON.stringify({ width: narrowPageWidth.client, exploreFits }),
+    );
+    const narrowFinish = page.locator("#finish");
+    const narrowSend = page.locator("#send");
+    await narrowFinish.scrollIntoViewIfNeeded();
+    await narrowFinish.focus();
+    const finishReachable = await unobscuredWhileFocused(narrowFinish);
+    await page.keyboard.press("Tab");
+    const sendReachable = await unobscuredWhileFocused(narrowSend);
+    check(
+      "390px footer Finish and Send are keyboard reachable and unobscured",
+      (await narrowFinish.isEnabled()) &&
+        (await narrowSend.isEnabled()) &&
+        finishReachable &&
+        sendReachable,
+      JSON.stringify({ finishReachable, sendReachable }),
     );
     const narrowNote = "Narrow layout discussion note";
     await narrowComposer.fill(narrowNote);
@@ -1215,9 +1262,7 @@ try {
     await msgs.evaluate((el) => (el.scrollTop = el.scrollHeight));
     const wasAtBottom = await scrollPos();
     await page.locator("#thread-in").press("Meta+Enter");
-    await page.waitForFunction(() =>
-      document.getElementById("staged-list").textContent.includes("Sent #2"),
-    );
+    await page.locator("#staged-list [role='status']").waitFor({ state: "visible" });
     let pos = await scrollPos();
     check(
       "a send keeps a thread that was at the bottom at the bottom",
@@ -1275,10 +1320,13 @@ try {
       (await page.locator("#send").textContent()) === "Send to Agent",
     );
     check(
-      "staged-list shows sent note",
-      (await page.locator("#staged-list").textContent()).includes(
-        "Sent #2 · waiting for the agent",
-      ),
+      "staged-list shows the queued send status",
+      (await page.locator("#staged-list [role='status']").textContent()).includes(
+        "Queued · no agent is listening",
+      ) &&
+        (await page.locator("#staged-list [role='status']").textContent()).includes(
+          "Delivered when an agent listens.",
+        ),
     );
     check(
       "file lines equal stdout lines",
@@ -1330,14 +1378,33 @@ try {
     );
     check("pending option boundary remains meaningful in both themes", cr.ok, cr.extra);
     check(
-      "footer sent note carries a spinner",
-      (await page.locator("#staged-list .sent .spin").count()) === 1,
+      "footer text identifies the queued send",
+      (await page.locator("#staged-list [role='status']").textContent()).includes(
+        "Queued · no agent is listening",
+      ),
     );
+    await page.emulateMedia({ reducedMotion: "reduce" });
     check(
-      "send disabled while pending even with new staging",
+      "reduced motion retains the pending text and unavailability reason",
+      (await page.locator("#staged-list [role='status']").textContent()).includes(
+        "Queued · no agent is listening",
+      ) &&
+        (await page.locator("#send-why").textContent()).includes(
+          "Send and Finish are unavailable while a previous send is pending.",
+        ),
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    check(
+      "Send and Finish stay disabled with a reason while pending even with new staging",
       await (async () => {
         await page.locator(".opt[data-opt='A']").click();
-        return page.locator("#send").isDisabled();
+        return (
+          (await page.locator("#send").isDisabled()) &&
+          (await page.locator("#finish").isDisabled()) &&
+          (await page.locator("#send-why").textContent()).includes(
+            "Send and Finish are unavailable while a previous send is pending.",
+          )
+        );
       })(),
     );
 
@@ -1349,7 +1416,14 @@ try {
       document.getElementById("agent-status").textContent.includes("Agent working"),
     );
     await page.locator(".item", { hasText: "Q3" }).click();
-    check("send disabled while working", await page.locator("#send").isDisabled());
+    check(
+      "Send and Finish are disabled with a reason while the agent is working",
+      (await page.locator("#send").isDisabled()) &&
+        (await page.locator("#finish").isDisabled()) &&
+        (await page.locator("#send-why").textContent()).includes(
+          "Send and Finish are unavailable while the agent is working.",
+        ),
+    );
     check(
       "working indicator: header progress bar and status spinner",
       (await page.locator("header.working #progress").isVisible()) &&
@@ -1402,8 +1476,8 @@ try {
       document.getElementById("agent-status").textContent.includes("handled #2"),
     );
     check(
-      "sent note cleared when handled",
-      !(await page.locator("#staged-list").textContent()).includes("Sent #"),
+      "sent status clears when handled",
+      (await page.locator("#staged-list [role='status']").count()) === 0,
     );
     check(
       "agent note shown above the list",
@@ -1420,8 +1494,9 @@ try {
         (await page.locator("header.working").count()) === 0,
     );
     check(
-      "finish does not flash while a question is open",
-      (await page.locator("#finish.ready").count()) === 0,
+      "Finish stays enabled but not ready while a question is open",
+      (await page.locator("#finish").isEnabled()) &&
+        (await page.locator("#finish.ready").count()) === 0,
     );
     await page.locator(".item", { hasText: "Q3" }).click();
     const procon = page.locator("aside").getByRole("table", { name: /^Pros and cons/ });
@@ -1493,11 +1568,10 @@ try {
       drawing: { since: new Date().toISOString(), seq: 3 },
     };
     writeState(s);
-    await page.waitForFunction(
-      () => !document.getElementById("staged-list").textContent.includes("Sent #3"),
-      null,
-      { timeout: 5000 },
-    );
+    await page.locator("#staged-list [role='status']").waitFor({
+      state: "detached",
+      timeout: 5000,
+    });
     check(
       "first draw in the background: questions view stays, header keeps Visualizing…, no iframe request for v0",
       (await page.locator("body.visualize").count()) === 0 &&
@@ -1525,9 +1599,7 @@ try {
         midEv.actions[0].text === "Meanwhile, a question",
       JSON.stringify(midEv.actions),
     );
-    await page.waitForFunction(() =>
-      document.getElementById("staged-list").textContent.includes("Sent #4"),
-    );
+    await page.locator("#staged-list [role='status']").waitFor({ state: "visible" });
     check(
       "visualize button stays Visualizing… while the mid-draw send is pending",
       (await visualizingViewButton().isDisabled()) &&
@@ -1540,11 +1612,10 @@ try {
       { who: "agent", text: "Answered while drawing.", at: now },
     ];
     writeState(s);
-    await page.waitForFunction(
-      () => !document.getElementById("staged-list").textContent.includes("Sent #4"),
-      null,
-      { timeout: 5000 },
-    );
+    await page.locator("#staged-list [role='status']").waitFor({
+      state: "detached",
+      timeout: 5000,
+    });
     check(
       "mid-draw send handled: reply shown, still drawing, still on the questions",
       (await page.locator("aside").textContent()).includes("Answered while drawing.") &&
@@ -1640,9 +1711,7 @@ try {
     );
     await capture("subagent-unchecked-after-reload.png");
     await page.locator("#send").click();
-    await page.waitForFunction(() =>
-      document.getElementById("staged-list").textContent.includes("Sent #5"),
-    );
+    await page.locator("#staged-list [role='status']").waitFor({ state: "visible" });
     const fbEv = JSON.parse(await srv.nth(6));
     check(
       "send carries the visual feedback action",
@@ -1754,6 +1823,16 @@ try {
       "finish flashes when nothing is open",
       (await page.locator("#finish.ready").count()) === 1,
     );
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    check(
+      "reduced motion keeps the ready Finish cue understandable in text",
+      (await page.locator("#finish").isEnabled()) &&
+        (await page.locator("#finish").textContent()).includes("Finish grill") &&
+        (await page.locator("#finish").getAttribute("title")).includes(
+          "Every question is settled. Finish writes the design doc.",
+        ),
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.locator(".item", { hasText: "Q3" }).click();
     await page.locator("#thread-in").fill("final note");
     await page.locator("#stage-thread").click();
@@ -1796,8 +1875,7 @@ try {
         (await page.locator("#finish .spin").count()) === 1 &&
         (await page.locator("#send").textContent()) === "Send to Agent",
     );
-
-    // server gone → banner; restart on the same port → banner clears
+    // Server loss exposes its action reason while the footer controls are unavailable.
     await srv.stop();
     await page.waitForFunction(
       () => document.getElementById("banner").classList.contains("show"),
@@ -1808,7 +1886,14 @@ try {
       "server-gone banner",
       (await page.locator("#banner").textContent()).includes("Server gone"),
     );
-    check("send disabled while gone", await page.locator("#send").isDisabled());
+    check(
+      "server-gone reason explains why Send and Finish are unavailable",
+      (await page.locator("#send").isDisabled()) &&
+        (await page.locator("#finish").isDisabled()) &&
+        (await page.locator("#send-why").textContent()).includes(
+          "Server unavailable. Send and Finish are unavailable.",
+        ),
+    );
     srv = startServe();
     const ready2 = JSON.parse(await srv.nth(1));
     check("restart reuses the port", ready2.url === url, ready2.url);
@@ -1818,6 +1903,7 @@ try {
       { timeout: 5000 },
     );
     check("banner clears when the server is back", true);
+
 
     // finished state
     s = fixture();
@@ -2017,10 +2103,16 @@ try {
     await page.locator(".item", { hasText: "Q4" }).click();
     await page.locator("#free").fill("Unstaged free answer");
     check(
-      "typed: a free answer alone warns without enabling Send",
+      "typed: a free answer alone is identified as unstaged and does not enable Send",
       (await page.locator("#send").isDisabled()) &&
         (await page.locator("#send").textContent()) === "Send to Agent" &&
-        /Q4/.test(await page.locator("#unstaged-note").textContent()),
+        (await page.locator("#unstaged-note").textContent()) ===
+          "Free-text answer · not staged" &&
+        (await page.locator(".summary-unstaged .summary-helper").textContent()) ===
+          "Stage this answer to include it." &&
+        (await page.locator("#send-why").textContent()).includes(
+          "Nothing staged. Stage an item to enable Send.",
+        ),
     );
     await capture("typed-free-answer-only.png");
     await page.locator(".item", { hasText: "Q3" }).click();
@@ -2031,10 +2123,14 @@ try {
         (await page.locator("#send").textContent()) === "Send 1 to Agent",
       await page.locator("#send").textContent(),
     );
+    const draftSummary = await page.locator("#staged-list").textContent();
     check(
-      "typed: footer names the typed message",
-      /Q3[^·]*typed/.test(await page.locator("#staged-list").textContent()),
-      await page.locator("#staged-list").textContent(),
+      "typed: footer distinguishes included draft notes from unstaged answers",
+      draftSummary.includes("Will be sent") &&
+        draftSummary.includes("Draft note · included with Send or Finish") &&
+        draftSummary.includes("Free-text answer · not staged") &&
+        draftSummary.includes("Stage this answer to include it."),
+      draftSummary,
     );
     await page.locator(".item", { hasText: "Q5" }).click();
     await page.locator("#thread-in").fill("Typed on Q5, also not added");
@@ -2043,11 +2139,15 @@ try {
     await questionsViewButton().click();
     await page.locator(".item", { hasText: "Q4" }).click();
     await page.locator("#free").fill("Unstaged free answer");
+    const mixedSummary = await page.locator("#staged-list").textContent();
     check(
-      "typed: a free-text answer is not counted, the footer warns it will not be sent",
+      "typed: a free-text answer stays distinct from the staged items and draft notes",
       (await page.locator("#send").textContent()) === "Send 3 to Agent" &&
-        /Q4/.test(await page.locator("#unstaged-note").textContent()),
-      `${await page.locator("#send").textContent()} | ${await page.locator("#staged-list").textContent()}`,
+        mixedSummary.includes("Will be sent") &&
+        mixedSummary.includes("Draft note · included with Send or Finish") &&
+        mixedSummary.includes("Free-text answer · not staged") &&
+        mixedSummary.includes("Stage this answer to include it."),
+      mixedSummary,
     );
     await capture("typed-not-added-footer.png");
     const rejectSend = (route) =>
@@ -2114,10 +2214,7 @@ try {
         ]),
       JSON.stringify(typedEv.actions),
     );
-    await page.waitForFunction(
-      (n) => document.getElementById("staged-list").textContent.includes("Sent #" + n),
-      typedEv.seq,
-    );
+    await page.locator("#staged-list [role='status']").waitFor({ state: "visible" });
     check(
       "typed: the free-text answer is still in its box after the send",
       (await page.locator("#free").inputValue()) === "Unstaged free answer",
@@ -2198,10 +2295,7 @@ try {
       );
     // The server logs the finish before the browser saves its cleared staging; wait for that
     // commit so the importance fixture below starts with nothing staged.
-    await page.waitForFunction(
-      (n) => document.getElementById("staged-list").textContent.includes("Sent #" + n),
-      typedFin.seq,
-    );
+    await page.locator("#staged-list [role='status']").waitFor({ state: "visible" });
   }
 
   // importance levels + rating chips (docs/importance-and-ratings-design.md)

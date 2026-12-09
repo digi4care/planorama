@@ -2,19 +2,32 @@
   import type { PendingSend } from "#lib/grill-types.js";
   import PendingSent from "#lib/components/PendingSent.svelte";
 
-  // The live staged sentence of the footer summary: the staged count and
-  // parts, the empty hint when nothing is staged, and the typed-but-unstaged
-  // warning. The summary passes the pieces computed by the page; this
-  // component owns no state and only lays the sentence out, preserving the
-  // #unstaged-note hook.
+  // Distinct rows explain explicit staged work, carried discussion drafts,
+  // unstaged answers, and already-submitted sends.
   interface Props {
-    sendCount: number;
+    stagedCount: number;
     stagedParts: string[];
     pending: PendingSend | null;
     pendingQueued: boolean;
-    unstagedNote: string;
+    hasTypedNote: boolean;
+    hasUnstagedAnswer: boolean;
   }
-  let { sendCount, stagedParts, pending, pendingQueued, unstagedNote }: Props = $props();
+  let { stagedCount, stagedParts, pending, pendingQueued, hasTypedNote, hasUnstagedAnswer }: Props = $props();
 </script>
-
-{#if sendCount}<b>{sendCount} staged</b>{" · "}{stagedParts.join(" · ")}{#if pending}{" · "}{/if}{:else if !pending}Nothing staged. Pick an option or write in the discussion.{/if}<PendingSent {pending} {pendingQueued} />{#if unstagedNote}{" "}<span class="warn" id="unstaged-note">{unstagedNote}</span>{/if}
+<div class="summary-stack">
+  {#if stagedCount || hasTypedNote}
+    <div class="summary-row">
+      <span class="summary-label">Will be sent</span>
+      <b>{stagedCount} staged</b>
+      {#each stagedParts as part}<span>{part}</span>{/each}
+    </div>
+  {/if}
+  {#if hasTypedNote}<div class="summary-row">Draft note · included with Send or Finish</div>{/if}
+  {#if hasUnstagedAnswer}
+    <div class="summary-row summary-unstaged">
+      <span id="unstaged-note">Free-text answer · not staged</span>
+      <span class="summary-helper">Stage this answer to include it.</span>
+    </div>
+  {/if}
+  <PendingSent {pending} {pendingQueued} />
+</div>
