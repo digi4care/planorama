@@ -1,11 +1,13 @@
 // Deterministic responsive and keyboard checks, invoked by page.e2e.mjs in CI.
 export async function runViewportAccessibilityChecks({
-  page,
+  browser,
   url,
   check,
   contrast,
   captureCandidate,
 }) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
   const viewports = [
     { label: "phone 390×844", width: 390, height: 844 },
     { label: "tablet 1024×768", width: 1024, height: 768 },
@@ -19,6 +21,7 @@ export async function runViewportAccessibilityChecks({
     { label: "system with light OS", mode: "system", preference: "light", surface: "light" },
     { label: "system with dark OS", mode: "system", preference: "dark", surface: "dark" },
   ];
+  const modeLabels = { system: "System", light: "Light", dark: "Dark" };
   const screenshotCases = [
     {
       viewport: "desktop 1440×900",
@@ -59,8 +62,29 @@ export async function runViewportAccessibilityChecks({
       );
     });
   };
+  const themeOrder = ["system", "light", "dark"];
+  const selectTheme = async (target) => {
+    const button = page.locator("#theme-toggle");
+    for (let attempt = 0; attempt < themeOrder.length; attempt += 1) {
+      const current = await button.getAttribute("data-mode");
+      if (current === target) return;
+      const index = themeOrder.indexOf(current);
+      if (index < 0) return;
+      const next = themeOrder[(index + 1) % themeOrder.length];
+      await button.click();
+      await page.waitForFunction(
+        (mode) => document.querySelector("#theme-toggle")?.getAttribute("data-mode") === mode,
+        next,
+      );
+    }
+  };
 
   try {
+    await page.route(/\/theme(?:\?.*)?$/, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
+        : route.continue(),
+    );
     await page.goto(url);
     await page.locator(".item").first().waitFor();
 
@@ -72,11 +96,20 @@ export async function runViewportAccessibilityChecks({
       }
       for (const theme of themes) {
         await page.emulateMedia({ colorScheme: theme.preference });
-        await page.evaluate((mode) => {
-          document.documentElement.dataset.theme = mode;
-        }, theme.mode);
+        await selectTheme(theme.mode);
+        const displayedTheme = {
+          mode: await page.locator("#theme-toggle").getAttribute("data-mode"),
+          label: (await page.locator("#theme-toggle .mode-label").innerText()).trim(),
+        };
+        const themeControlMatches =
+          displayedTheme.mode === theme.mode && displayedTheme.label === modeLabels[theme.mode];
+        check(
+          `${viewport.label} / ${theme.label}: theme control reflects the selected mode`,
+          themeControlMatches,
+          JSON.stringify(displayedTheme),
+        );
         await nextPaint();
-        if (captureCandidate && screenshotCase && theme.mode !== "system") {
+        if (captureCandidate && screenshotCase && theme.mode !== "system" && themeControlMatches) {
           if (screenshotCase.scrollSelector) {
             await page.locator(screenshotCase.scrollSelector).scrollIntoViewIfNeeded();
           } else {
@@ -89,7 +122,7 @@ export async function runViewportAccessibilityChecks({
             });
           }
           await nextPaint();
-          await captureCandidate(`${screenshotCase.name}-${theme.mode}.png`);
+          await captureCandidate(page, `${screenshotCase.name}-${theme.mode}.png`);
         }
 
         const geometry = await page.evaluate(() => {
@@ -134,6 +167,7 @@ export async function runViewportAccessibilityChecks({
           theme.surface,
           [".card .body", "color"],
           [".card", "backgroundColor"],
+          page,
         );
         check(
           `${viewport.label} / ${theme.label}: question text remains readable`,
@@ -156,6 +190,7 @@ export async function runViewportAccessibilityChecks({
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(url);
     await page.locator(".item").first().waitFor();
+    await selectTheme("light");
     await page.locator('.item[data-q="q4"]').click();
     const composer = page.locator(".answer-row");
     const answer = page.locator("#free");
@@ -232,9 +267,9 @@ export async function runViewportAccessibilityChecks({
     await page.locator(".item").first().waitFor();
     const statusLabels = [];
     for (const [id, expected] of [
-      ["q1", "answered"],
-      ["q2", "deferred"],
-      ["q3", "open"],
+      ["q1", "Answered"],
+      ["q2", "Deferred"],
+      ["q3", "Open"],
     ]) {
       await page.locator(`.item[data-q="${id}"]`).click();
       const label = page.locator(".crumb .q-status");
@@ -285,9 +320,6 @@ export async function runViewportAccessibilityChecks({
         "true",
     );
   } finally {
-    await page.emulateMedia({ colorScheme: null, reducedMotion: null });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(url);
-    await page.locator(".item").first().waitFor();
+    await context.close();
   }
 }

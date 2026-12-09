@@ -40,6 +40,10 @@ jobs:
         env:
           PLAYWRIGHT_PKG: ${{ runner.temp }}/playwright/node_modules/@playwright/test/index.mjs
           GRILL_CANDIDATE_SCREENSHOT_DIR: ${{ runner.os == 'Linux' && format('{0}/grill-ui-qa-candidates', runner.temp) || '' }}
+      - run: node test/manual-visual.e2e.mjs
+        env:
+          PLAYWRIGHT_PKG: ${{ runner.temp }}/playwright/node_modules/@playwright/test/index.mjs
+          GRILL_CANDIDATE_SCREENSHOT_DIR: ${{ runner.os == 'Linux' && format('{0}/grill-ui-qa-candidates', runner.temp) || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && runner.os == 'Linux'
         with:
@@ -47,9 +51,6 @@ jobs:
           path: ${{ runner.temp }}/grill-ui-qa-candidates/
           if-no-files-found: warn
           retention-days: 7
-      - run: node test/manual-visual.e2e.mjs
-        env:
-          PLAYWRIGHT_PKG: ${{ runner.temp }}/playwright/node_modules/@playwright/test/index.mjs
       - run: node test/subagent-toggle.e2e.mjs
         env:
           PLAYWRIGHT_PKG: ${{ runner.temp }}/playwright/node_modules/@playwright/test/index.mjs

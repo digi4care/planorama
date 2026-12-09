@@ -11,6 +11,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const { chromium } = await import(process.env.PLAYWRIGHT_PKG ? pathToFileURL(process.env.PLAYWRIGHT_PKG) : "@playwright/test");
 const evidence = process.env.GRILL_EVIDENCE_DIR;
 if (evidence) mkdirSync(evidence, { recursive: true });
+const candidateScreenshotDir = process.env.GRILL_CANDIDATE_SCREENSHOT_DIR;
+if (candidateScreenshotDir) mkdirSync(candidateScreenshotDir, { recursive: true });
 const server = join(dirname(fileURLToPath(import.meta.url)), "..", "skill", "server.mjs");
 const env = { ...process.env, GRILL_HOME: mkdtempSync(join(tmpdir(), "grill-manual-visual-")) };
 const { session } = JSON.parse(execFileSync(process.execPath, [server, "new", "--topic", "Manual visuals"], { env, encoding: "utf8" }));
@@ -18,8 +20,9 @@ const stateFile = join(session, "state.json");
 const state = JSON.parse(readFileSync(stateFile, "utf8"));
 const question = (id, round) => ({ id, round, deps: [], title: `Question ${round}`, body: "Choose a direction.", options: [{ k: "A", text: "First" }, { k: "B", text: "Second" }], rec: { option: "A", why: "A fits." }, status: "open", thread: [] });
 state.questions = [question("q1", 1)];
-state.agent = { status: "waiting", since: new Date().toISOString(), handled: 0 };
-state.visual = { kind: "prototype", version: 1, at: new Date().toISOString(), note: "Initial visual", thread: [] };
+const fixtureTimestamp = "2026-12-01T12:00:00.000Z";
+state.agent = { status: "waiting", since: fixtureTimestamp, handled: 0 };
+state.visual = { kind: "prototype", version: 1, at: fixtureTimestamp, note: "Initial visual", thread: [] };
 const save = () => writeFileSync(stateFile, JSON.stringify(state, null, 2));
 save();
 writeFileSync(join(session, "visual.html"), "<!doctype html><title>Visual fixture</title><p id='content'>Version one</p>");
@@ -37,12 +40,42 @@ try {
     });
   });
   browser = await chromium.launch();
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(url);
   await page.locator(".opt.rec").waitFor();
   await page.frameLocator("#visual-frame").locator("#content").waitFor({ state: "attached" });
+  if (candidateScreenshotDir) {
+    await page.locator("#theme-toggle").click();
+    assert.equal(await page.locator("#theme-toggle").getAttribute("data-mode"), "light");
+    assert.equal((await page.locator("#theme-toggle .mode-label").innerText()).trim(), "Light");
+    await page.locator("#visualize").click();
+    await page.waitForFunction(() => document.body.classList.contains("visualize"));
+    await page.locator("#visual-frame").waitFor({ state: "visible" });
+    await page.locator("#feedback-in").waitFor({ state: "visible" });
+    await page.frameLocator("#visual-frame").locator("#content").waitFor({ state: "visible" });
+    await page.screenshot({
+      path: join(
+        candidateScreenshotDir,
+        "visualize-1440x900-rendered-empty-feedback-light-fixture.png",
+      ),
+      animations: "disabled",
+      fullPage: false,
+    });
+    await page.locator("#theme-toggle").click();
+    await page.waitForFunction(
+      () => document.querySelector("#theme-toggle")?.getAttribute("data-mode") === "dark",
+    );
+    await page.locator("#theme-toggle").click();
+    await page.waitForFunction(
+      () => document.querySelector("#theme-toggle")?.getAttribute("data-mode") === "system",
+    );
+    assert.equal(await page.locator("#theme-toggle").getAttribute("data-mode"), "system");
+    assert.equal((await page.locator("#theme-toggle .mode-label").innerText()).trim(), "System");
+    await page.locator("#visualize").click();
+    await page.waitForFunction(() => !document.body.classList.contains("visualize"));
+  }
   await page.frameLocator("#visual-frame").locator("#content").evaluate((el) => { el.dataset.retained = "yes"; });
   await page.locator(".opt.rec").click();
   await page.locator("#send").click();

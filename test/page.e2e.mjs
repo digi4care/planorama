@@ -164,8 +164,8 @@ const capture = async (name) => {
 const candidateScreenshotDir = process.env.GRILL_CANDIDATE_SCREENSHOT_DIR;
 if (candidateScreenshotDir) mkdirSync(candidateScreenshotDir, { recursive: true });
 const captureCandidate = candidateScreenshotDir
-  ? (name) =>
-      page.screenshot({
+  ? (capturePage, name) =>
+      capturePage.screenshot({
         path: join(candidateScreenshotDir, name),
         animations: "disabled",
         fullPage: false,
@@ -173,8 +173,8 @@ const captureCandidate = candidateScreenshotDir
   : undefined;
 // WCAG contrast of two colours as the page resolves them under a theme (light-dark() included).
 // fg and bg are [selector, computed-style property]. One synchronous evaluate: nothing repaints.
-const contrast = (theme, fg, bg) =>
-  page.evaluate(
+const contrast = (theme, fg, bg, targetPage = page) =>
+  targetPage.evaluate(
     ([theme, fg, bg]) => {
       const root = document.documentElement,
         was = root.dataset.theme;
@@ -287,7 +287,7 @@ try {
   });
   await page.goto(url);
   await page.locator(".item").first().waitFor();
-  await runViewportAccessibilityChecks({ page, url, check, contrast, captureCandidate });
+  await runViewportAccessibilityChecks({ browser, url, check, contrast, captureCandidate });
   // An old session (no axes, no levels, no ratings) renders as it always did.
   check(
     "old session: no level pill, no rating chips, no sidebar level words, no Levels button",
@@ -1411,17 +1411,32 @@ try {
           "Send and Finish are unavailable while a previous send is pending.",
         ),
     );
-    const reducedMotionRing = await page.locator(".opt.pending .spin").evaluate((element) => {
+    const reducedMotionStyle = await page.locator(".opt.pending .spin").evaluate((element) => {
       const style = getComputedStyle(element);
-      return (
-        style.animationName === "pulse" &&
-        style.borderRightColor === style.color &&
-        element.getBoundingClientRect().width > 0
-      );
+      return {
+        prefersReducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        animationName: style.animationName,
+        animationDuration: style.animationDuration,
+        animationIterationCount: style.animationIterationCount,
+        borderRightColor: style.borderRightColor,
+        borderRightWidth: style.borderRightWidth,
+        borderRightStyle: style.borderRightStyle,
+        color: style.color,
+        visibility: style.visibility,
+        rectWidth: element.getBoundingClientRect().width,
+      };
     });
+    const reducedMotionRing =
+      reducedMotionStyle.prefersReducedMotion &&
+      reducedMotionStyle.animationName === "pulse" &&
+      reducedMotionStyle.borderRightColor === reducedMotionStyle.color &&
+      parseFloat(reducedMotionStyle.borderRightWidth) > 0 &&
+      reducedMotionStyle.visibility === "visible" &&
+      reducedMotionStyle.rectWidth > 0;
     check(
       "reduced motion keeps the pending indicator complete and legible without rotation",
       reducedMotionRing,
+      JSON.stringify(reducedMotionStyle),
     );
     await page.emulateMedia({ reducedMotion: "no-preference" });
     check(
