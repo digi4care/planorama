@@ -2,20 +2,18 @@
   import type { PendingSend } from "#lib/grill-types.js";
   import StagedSummaryLine from "#lib/components/StagedSummaryLine.svelte";
 
-  // The staged summary line of the footer: what is staged, what was sent and is
-  // queued or waiting for the agent, and the typed-but-unstaged warning. The
-  // footer passes the pieces computed by the page; this component owns no
-  // state and only chooses between the finished notice and the live sentence,
-  // preserving the #staged-list hook on the footer.
+  // The footer owns the status stack and this component chooses whether to
+  // render it; locked actions are explained by the footer's canonical reason.
   interface Props {
     locked: boolean;
-    sendCount: number;
+    stagedCount: number;
     stagedParts: string[];
     pending: PendingSend | null;
     pendingQueued: boolean;
-    unstagedNote: string;
+    hasTypedNote: boolean;
+    hasUnstagedAnswer: boolean;
   }
-  let { locked, sendCount, stagedParts, pending, pendingQueued, unstagedNote }: Props = $props();
+  let { locked, stagedCount, stagedParts, pending, pendingQueued, hasTypedNote, hasUnstagedAnswer }: Props = $props();
 </script>
 
-{#if locked}This grill is finished.{:else}<StagedSummaryLine sendCount={sendCount} stagedParts={stagedParts} pending={pending} pendingQueued={pendingQueued} unstagedNote={unstagedNote} />{/if}
+{#if !locked}<StagedSummaryLine {stagedCount} {stagedParts} {pending} {pendingQueued} {hasTypedNote} {hasUnstagedAnswer} />{/if}

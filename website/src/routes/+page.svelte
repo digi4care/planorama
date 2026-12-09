@@ -250,10 +250,13 @@
   // while the agent works, since it is busy with a send then rather than waiting for the next.
   const unheard = (): boolean =>
     !!S && !S.finished && !gone && !!listener && listener.listening === false && (S.agent || {}).status !== "working";
-  function stagedCount(): number {
-    let n = local.vfeedback.length + typedNotes().length;
+  function explicitStagedCount(): number {
+    let n = local.vfeedback.length;
     for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0);
     return n;
+  }
+  function stagedCount(): number {
+    return explicitStagedCount() + typedNotes().length;
   }
   // Text typed in a discussion or feedback box but never added used to be left behind by Send
   // without a word (#32). A note commits you to nothing, so it now goes with the send as if
@@ -337,7 +340,7 @@
     } catch {
       response = null;
     }
-    if (!result.ok) sendError = "Send failed: " + (result.error || response?.status || "no server");
+    if (!result.ok) sendError = "Send failed. Your staged items are still here.";
     return result.ok ? result : null;
   }
   async function send(): Promise<void> {
@@ -491,28 +494,39 @@
   function stagedParts(): string[] {
     const parts = Object.entries(local.staged).map(([id, staged]) => stagedEntryPart(id, staged));
     if (local.vfeedback.length) parts.push(`visual +${local.vfeedback.length} msg`);
-    for (const { id } of typedNotes()) parts.push(`${id === "__visual" ? "visual" : id.toUpperCase()} +1 msg typed`);
     return parts;
   }
   // ---- footer view state (rendered declaratively in the PageFooter component) ----
-  // stagedParts and unstagedIds produce plain text; the template escapes it, so no esc() here.
+  // stagedParts produces plain text; the template escapes it, so no esc() here.
   // sendGate re-derives on every tick (via now) so the working/pending grace transitions and the
   // ticking why text update exactly as renderSend's per-tick recompute did; the finish area only
   // ever re-rendered on renders, so its gate stays on state changes alone.
   const sendGate: SendGate = $derived.by(() => { void now; return sendState(); });
   const sendCount: number = $derived(stagedCount());
+  const stagedItemCount: number = $derived(explicitStagedCount());
+  const hasTypedNote: boolean = $derived(typedNotes().length > 0);
+  const hasUnstagedAnswer: boolean = $derived(typedAnswers().length > 0);
   const sendLabel: string = $derived(sendCount ? `Send ${sendCount} to Agent` : "Send to Agent");
-  const sendWhy: string = $derived(sendError || sendGate.why);
   const finishGate: SendGate = $derived(sendState(false));
   const finishReady: boolean = $derived(allSettled() && ((S && S.agent) || {}).status !== "working" && !lastPending() && !gone);
   const finishTitle: string | undefined = $derived(finishReady ? "Every question is settled. Finish writes the design doc." : finishGate.disabled && finishGate.why ? finishGate.why : undefined);
-  const unstagedIds: string[] = $derived(typedAnswers().map((id) => id.toUpperCase()));
-  // The "typed but not staged" footer warning as one string, so the template stays flat.
-  function unstagedText(): string {
-    const many = unstagedIds.length > 1;
-    const head = many ? "Typed answers on " + unstagedIds.join(", ") + " are" : "Typed answer on " + unstagedIds[0] + " is";
-    return `${head} not staged and will not be sent; press Stage text to include ${many ? "them" : "it"}.`;
-  }
+  const sendWhy: string = $derived.by(() => {
+    if (locked()) return "Grill finished. Actions are locked.";
+    if (gone) return "Server unavailable. Send and Finish are unavailable.";
+    if (sendError) return sendError;
+    if (finishGate.why) return finishGate.why;
+    if (finishGate.disabled) {
+      const reason = agentWorking
+        ? "Send and Finish are unavailable while the agent is working."
+        : lastPending()
+          ? "Send and Finish are unavailable while a previous send is pending."
+          : "Send and Finish are unavailable right now.";
+      return sendCount ? reason : `${reason} Nothing staged. Stage an item to enable Send.`;
+    }
+    if (sendGate.why) return sendGate.why;
+    if (sendGate.disabled && !sendCount) return "Nothing staged. Stage an item to enable Send.";
+    return "";
+  });
   // Flat prop values for the template, so the route markup stays declarative:
   // each conditional lives here once instead of inside component attributes.
   const pageTopic: string = $derived((S && S.topic) || "grill");
@@ -523,7 +537,6 @@
   const headerTimer: string = $derived(fmtMs(now - Date.parse(String(((S && S.agent) || {}).since || 0))));
   const visualDraft: Draft = $derived(local.drafts.__visual || {});
   const feedbackVisual: VisualState | null = $derived(visual());
-  const unstagedNote: string = $derived(unstagedIds.length ? unstagedText() : "");
   const inVisualView: boolean = $derived(activeView() === "visualize");
   const emptyText: string = $derived(S && qs().length ? "Pick a question on the left." : "No questions yet.");
 
@@ -666,11 +679,12 @@
 </aside>
 <PageFooter
   locked={locked()}
-  sendCount={sendCount}
+  stagedCount={stagedItemCount}
   stagedParts={stagedParts()}
+  hasTypedNote={hasTypedNote}
   pending={lastPending()}
   pendingQueued={unheard()}
-  unstagedNote={unstagedNote}
+  hasUnstagedAnswer={hasUnstagedAnswer}
   sendLabel={sendLabel}
   sendWhy={sendWhy}
   sendDisabled={sendGate.disabled}

@@ -45,11 +45,15 @@ try {
   assert.equal(await page.locator("#agent-dot.unheard").count(), 1, "the dot changes too");
   if (evidence) await page.screenshot({ path: join(evidence, "listener-none.png") });
 
-  // A send made now is accepted and queued, and the footer says so instead of promising a reply.
+  // A no-listener send remains actionable and is shown as queued rather than as a reply.
   await page.locator('.opt[data-opt="B"]').click();
+  assert.equal(await page.locator("#send").isEnabled(), true, "no listener alone does not disable Send");
+  assert.equal(await page.locator("#finish").isEnabled(), true, "open questions do not disable Finish");
   await page.locator("#send").click();
-  await page.waitForFunction(() => document.getElementById("staged-list").textContent.includes("Sent #1"));
-  assert.match(await page.locator("#staged-list").textContent(), /Sent #1 · queued until an agent listens/);
+  const queuedStatus = page.locator("#staged-list [role='status']");
+  await queuedStatus.waitFor({ state: "visible" });
+  assert.match(await queuedStatus.textContent(), /Queued · no agent is listening/);
+  assert.match(await queuedStatus.textContent(), /Delivered when an agent listens\./);
   if (evidence) await page.screenshot({ path: join(evidence, "listener-queued.png") });
 
   // Resume from the agent's last handled send: the saved browser action is replayed by wait.
@@ -66,7 +70,7 @@ try {
   waiter = spawn(process.execPath, [server, "wait", "--session", session, "--after", "1", "--timeout", "30"], { env, stdio: ["ignore", "pipe", "inherit"] });
   await heard();
   assert.match(await status(), /Agent waiting for you/);
-  assert.match(await page.locator("#staged-list").textContent(), /Sent #1 · waiting for the agent/);
+  assert.match(await queuedStatus.textContent(), /Sent · waiting for agent/);
   if (evidence) await page.screenshot({ path: join(evidence, "listener-back.png") });
   const heartbeat = () => JSON.parse(readFileSync(join(session, "listener.json"), "utf8"));
   const firstBeat = heartbeat();
@@ -96,7 +100,10 @@ try {
   // A completed session has no need for a listener, even when its heartbeat is stale.
   patch({ finished: { doc: "docs/listener-design.md" } });
   goQuiet();
-  await page.waitForFunction(() => document.getElementById("staged-list").textContent.includes("This grill is finished."));
+  await page.waitForFunction(() =>
+    document.getElementById("send-why").textContent.includes("Grill finished. Actions are locked."),
+  );
+  assert.match(await page.locator("#send-why").textContent(), /Grill finished\. Actions are locked\./);
   assert.doesNotMatch(await status(), /No agent is listening/);
   assert.deepEqual(errors, []);
   console.log("listener e2e: passed (none → shown, queued send replayed, wait clears it, working not flagged, stale shows again, unknown and finished not flagged)");
