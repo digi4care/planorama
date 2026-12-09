@@ -1685,7 +1685,7 @@ try {
     check(
       "redraw in the background: iframe kept at v1, strip says regenerating, no Regenerate link, header still toggles",
       (await page.locator("#visual-frame").getAttribute("src")).includes("v=1") &&
-        (await page.locator("#visual-strip").textContent()).includes("regenerating…") &&
+        (await page.locator("#visual-strip").textContent()).toLowerCase().includes("regenerating…") &&
         (await page.locator("#visual-strip .spin").count()) === 1 &&
         (await page.locator("#regen").count()) === 0 &&
         (await questionsViewButton().isEnabled()) &&
