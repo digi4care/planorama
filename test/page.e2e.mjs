@@ -806,9 +806,9 @@ try {
     );
     await page.locator("#staged-list [role='status']").waitFor({ state: "visible" });
     check(
-      "footer identifies the explore send as queued",
+      "footer identifies the explore send as pending",
       (await page.locator("#staged-list [role='status']").textContent()).includes(
-        "Queued · no agent is listening",
+        "Sent · waiting for agent",
       ),
     );
     check(
@@ -1320,13 +1320,10 @@ try {
       (await page.locator("#send").textContent()) === "Send to Agent",
     );
     check(
-      "staged-list shows the queued send status",
+      "staged-list shows the pending send status",
       (await page.locator("#staged-list [role='status']").textContent()).includes(
-        "Queued · no agent is listening",
-      ) &&
-        (await page.locator("#staged-list [role='status']").textContent()).includes(
-          "Delivered when an agent listens.",
-        ),
+        "Sent · waiting for agent",
+      ),
     );
     check(
       "file lines equal stdout lines",
@@ -1378,16 +1375,16 @@ try {
     );
     check("pending option boundary remains meaningful in both themes", cr.ok, cr.extra);
     check(
-      "footer text identifies the queued send",
+      "footer text identifies the pending send",
       (await page.locator("#staged-list [role='status']").textContent()).includes(
-        "Queued · no agent is listening",
+        "Sent · waiting for agent",
       ),
     );
     await page.emulateMedia({ reducedMotion: "reduce" });
     check(
       "reduced motion retains the pending text and unavailability reason",
       (await page.locator("#staged-list [role='status']").textContent()).includes(
-        "Queued · no agent is listening",
+        "Sent · waiting for agent",
       ) &&
         (await page.locator("#send-why").textContent()).includes(
           "Send and Finish are unavailable while a previous send is pending.",
@@ -2160,7 +2157,9 @@ try {
     await page.locator(".item", { hasText: "Q3" }).click();
     await page.locator("#send").click();
     await page.waitForFunction(() =>
-      document.getElementById("send-why").textContent.includes("deliberate rejection"),
+      document.getElementById("send-why").textContent.includes(
+        "Send failed. Your staged items are still here.",
+      ),
     );
     check(
       "typed: failed Send clears the box and exposes a removable staged note",
@@ -2260,7 +2259,9 @@ try {
     await page.locator("#finish").click();
     await page.locator("#finish-yes").click();
     await page.waitForFunction(() =>
-      document.getElementById("send-why").textContent.includes("deliberate rejection"),
+      document.getElementById("send-why").textContent.includes(
+        "Send failed. Your staged items are still here.",
+      ),
     );
     check(
       "typed: failed Finish clears the box and exposes a removable staged note",
