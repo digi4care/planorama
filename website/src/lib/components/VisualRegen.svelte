@@ -5,11 +5,12 @@
   // callback; this component owns no state.
   interface Props {
     isVisualizing: boolean;
+    regenDisabled: boolean;
     locked: boolean;
     regenTitle: string;
     onRegenerate: () => Promise<void>;
   }
-  let { isVisualizing, locked, regenTitle, onRegenerate }: Props = $props();
+  let { isVisualizing, regenDisabled, locked, regenTitle, onRegenerate }: Props = $props();
 </script>
 
-<span class="right">{#if isVisualizing}<span class="spin"></span> regenerating…{:else if !locked}<button type="button" id="regen" title={regenTitle || undefined} onclick={(e) => { e.preventDefault(); onRegenerate(); }}>Regenerate</button>{/if}</span>
+<span class="right">{#if isVisualizing}<span class="spin" aria-hidden="true"></span><span role="status">Regenerating…</span>{:else if !locked}<button type="button" id="regen" title={regenTitle || undefined} disabled={regenDisabled} onclick={(e) => { e.preventDefault(); onRegenerate(); }}>Regenerate</button>{/if}</span>

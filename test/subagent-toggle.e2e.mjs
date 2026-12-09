@@ -68,7 +68,7 @@ try {
     const draw = async (seq) => {
       // Inline draws keep the Send unacknowledged until the file is ready.
       patch({ agent: { status: subagent ? "waiting" : "working", ...(subagent ? { handled: seq } : {}) }, visual: { kind: "prototype", version, thread: [], stale: false, drawing: { seq } } });
-      await page.waitForFunction(() => document.querySelector("#visualize")?.textContent.includes("Visualizing") || document.querySelector("#visual-strip")?.textContent.includes("regenerating"));
+      await page.waitForFunction(() => document.querySelector("#visualize")?.getAttribute("aria-label")?.includes("Visualizing…") || /Regenerating…/i.test(document.querySelector("#visual-strip")?.textContent ?? ""));
       if (!subagent) {
         await page.waitForFunction(() => document.querySelector("#agent-status")?.textContent.includes("working"));
         assert.equal(await page.locator("#send").isDisabled(), true);

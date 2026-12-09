@@ -11,11 +11,14 @@
     v: VisualState | null;
     hasVisual: boolean;
     isVisualizing: boolean;
+    drawStuck: boolean;
+    stuckNote: string;
+    regenDisabled: boolean;
     locked: boolean;
     regenTitle: string;
     onRegenerate: () => Promise<void>;
   }
-  let { v, hasVisual, isVisualizing, locked, regenTitle, onRegenerate }: Props = $props();
+  let { v, hasVisual, isVisualizing, drawStuck, stuckNote, regenDisabled, locked, regenTitle, onRegenerate }: Props = $props();
 
   let frameEl = $state<HTMLIFrameElement | null>(null);
   let loadedVisual: string | null = null;
@@ -37,7 +40,7 @@
 </script>
 
 <section id="visual">
-  <VisualStrip v={v} hasVisual={hasVisual} isVisualizing={isVisualizing} locked={locked} regenTitle={regenTitle} onRegenerate={onRegenerate} />
-  <div id="visual-wait" hidden={!v || hasVisual}><span class="spin"></span>Drawing the first version…</div>
-  <iframe id="visual-frame" title="Visual" sandbox="allow-scripts" bind:this={frameEl} hidden={!!v && !hasVisual}></iframe>
+  <VisualStrip v={v} hasVisual={hasVisual} isVisualizing={isVisualizing} drawStuck={drawStuck} stuckNote={stuckNote} regenDisabled={regenDisabled} locked={locked} regenTitle={regenTitle} onRegenerate={onRegenerate} />
+  <div id="visual-wait" role="status" hidden={hasVisual || (!v && !isVisualizing)}><span class="spin" aria-hidden="true"></span>Drawing the first version…</div>
+  <iframe id="visual-frame" title="Visual" sandbox="allow-scripts" bind:this={frameEl} hidden={!hasVisual}></iframe>
 </section>
