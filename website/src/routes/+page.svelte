@@ -660,7 +660,7 @@
       vm={discussionVM(selectedQ)}
       onRemoveThread={removeThread}
       onThreadInput={onThreadInput}
-      onStageThread={onStageThread}
+      onStageThread={stageThread}
     />
   {/if}
 </aside>

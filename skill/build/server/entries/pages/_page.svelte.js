@@ -935,6 +935,12 @@ function _page($$renderer, $$props) {
 				options: sorted
 			});
 		}
+		function stageThread(id, text) {
+			const s = st(id);
+			s.thread = s.thread || [];
+			s.thread.push(text);
+			if (local.drafts[id]) delete local.drafts[id].thread;
+		}
 		function stageDefer(id) {
 			const s = st(id);
 			s.defer = true;
@@ -1437,7 +1443,7 @@ function _page($$renderer, $$props) {
 				vm: discussionVM(selectedQ()),
 				onRemoveThread: removeThread,
 				onThreadInput,
-				onStageThread
+				onStageThread: stageThread
 			});
 		} else $$renderer.push("<!--[-1-->");
 		$$renderer.push(`<!--]--></aside> `);
