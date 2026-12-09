@@ -100,7 +100,10 @@ try {
   // A completed session has no need for a listener, even when its heartbeat is stale.
   patch({ finished: { doc: "docs/listener-design.md" } });
   goQuiet();
-  await page.waitForFunction(() => document.getElementById("staged-list").textContent.includes("This grill is finished."));
+  await page.waitForFunction(() =>
+    document.getElementById("send-why").textContent.includes("Grill finished. Actions are locked."),
+  );
+  assert.match(await page.locator("#send-why").textContent(), /Grill finished\. Actions are locked\./);
   assert.doesNotMatch(await status(), /No agent is listening/);
   assert.deepEqual(errors, []);
   console.log("listener e2e: passed (none → shown, queued send replayed, wait clears it, working not flagged, stale shows again, unknown and finished not flagged)");
