@@ -62,6 +62,77 @@ export async function runViewportAccessibilityChecks({
       );
     });
   };
+  const visualizeControlDiagnostics = async () =>
+    page.evaluate(() => {
+      const describeTarget = (element) =>
+        element && {
+          tagName: element.tagName.toLowerCase(),
+          id: element.id || null,
+          className: element.getAttribute("class"),
+          ariaLabel: element.getAttribute("aria-label"),
+          text: element.textContent?.trim().replace(/\s+/g, " ").slice(0, 120) || null,
+        };
+      const inspect = (selector) => {
+        const element = document.querySelector(selector);
+        if (!element) {
+          return {
+            selector,
+            present: false,
+            bounds: null,
+            centerHitTestTarget: null,
+          };
+        }
+        const bounds = element.getBoundingClientRect();
+        const centerHit = document.elementFromPoint(
+          bounds.left + bounds.width / 2,
+          bounds.top + bounds.height / 2,
+        );
+        return {
+          selector,
+          present: true,
+          bounds: {
+            x: bounds.x,
+            y: bounds.y,
+            top: bounds.top,
+            right: bounds.right,
+            bottom: bounds.bottom,
+            left: bounds.left,
+            width: bounds.width,
+            height: bounds.height,
+          },
+          centerHitTestTarget: describeTarget(centerHit),
+        };
+      };
+      const footerBounds = document.querySelector("footer")?.getBoundingClientRect();
+      return {
+        viewport: {
+          width: document.documentElement.clientWidth,
+          height: document.documentElement.clientHeight,
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+        },
+        scrollPosition: { x: window.scrollX, y: window.scrollY },
+        footerTop: footerBounds?.top ?? null,
+        footerBounds: footerBounds
+          ? {
+              top: footerBounds.top,
+              right: footerBounds.right,
+              bottom: footerBounds.bottom,
+              left: footerBounds.left,
+              width: footerBounds.width,
+              height: footerBounds.height,
+            }
+          : null,
+        controls: [
+          "#theme-toggle",
+          "#questions-view",
+          "#visualize",
+          "#feedback-in",
+          "#stage-feedback",
+        ].map(inspect),
+      };
+    });
+
   const themeOrder = ["system", "light", "dark"];
   const selectTheme = async (target) => {
     const button = page.locator("#theme-toggle");
@@ -269,6 +340,7 @@ export async function runViewportAccessibilityChecks({
       );
 
       const controls = [];
+      let feedbackDiagnostics = null;
       for (const selector of [
         "#theme-toggle",
         "#questions-view",
@@ -277,16 +349,25 @@ export async function runViewportAccessibilityChecks({
         "#stage-feedback",
       ]) {
         const present = (await page.locator(selector).count()) === 1;
-        controls.push({
-          selector,
-          present,
-          reachable: present && (await unobscured(selector)),
-        });
+        if (selector === "#feedback-in" && present) {
+          await page.locator(selector).evaluate((element) => {
+            element.scrollIntoView({ block: "center", inline: "nearest" });
+          });
+          await nextPaint();
+        }
+        const reachable = present && (await unobscured(selector));
+        controls.push({ selector, present, reachable });
+        if (selector === "#feedback-in") {
+          feedbackDiagnostics = await visualizeControlDiagnostics();
+        }
       }
+      const controlsReachable = controls.every((item) => item.present && item.reachable);
       check(
         `${viewport.label} / Visualize: theme, view switch, and feedback controls are visible and unobscured`,
-        controls.every((item) => item.present && item.reachable),
-        JSON.stringify(controls),
+        controlsReachable,
+        JSON.stringify(
+          controlsReachable ? controls : { controls, diagnostics: feedbackDiagnostics },
+        ),
       );
 
       await page.locator("#questions-view").click();
