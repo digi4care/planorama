@@ -10,14 +10,7 @@ var LEVEL_NAMES = {
 	check: "Check",
 	skim: "Skim"
 };
-var LEVEL_RANK = {
-	careful: 0,
-	yours: 1,
-	check: 2,
-	skim: 3
-};
 var levelOf = (q) => q && typeof q.level === "string" && Object.hasOwn(LEVEL_NAMES, q.level) ? q.level : null;
-var byLevel = (list) => !list.some(levelOf) ? list : list.slice().sort((a, b) => LEVEL_RANK[levelOf(a) || "check"] - LEVEL_RANK[levelOf(b) || "check"] || String(a.id).localeCompare(String(b.id), void 0, { numeric: true }));
 var navItemTitle = (q, lv) => LEVEL_NAMES[lv] + (q.levelReason ? " · " + q.levelReason : "");
 var isOpen = (q) => q.status === "open" || q.status === "reopened";
 var timeOf = (iso) => {
@@ -896,7 +889,7 @@ function _page($$renderer, $$props) {
 				if (group) group.push(q);
 				else groups.set(round, [q]);
 			}
-			return [...groups.entries()].sort(([left], [right]) => left - right).map(([round, list]) => [round, byLevel(list)]);
+			return [...groups.entries()].sort(([left], [right]) => left - right).map(([round, list]) => [round, list]);
 		};
 		const axes = () => axesOf(S);
 		const locked = () => false;
