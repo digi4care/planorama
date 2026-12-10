@@ -2737,13 +2737,13 @@ try {
   };
   const settled = lq("q20", { round: 5, status: "answered" });
   await selectionCase(
-    "levels: a settled current round falls back in sidebar order",
+    "levels: a settled current round falls back to the first open question in stored order",
     [
       settled,
       lq("q1", { level: "skim", levelReason: "low stakes" }),
       lq("q2", { level: "careful", levelReason: "close call" }),
     ],
-    "q2",
+    "q1",
   );
   const answeredLevel = [
     lq("q10", {}),
@@ -2751,14 +2751,14 @@ try {
     lq("q1", { status: "answered", level: "careful", levelReason: "close call" }),
   ];
   await selectionCase(
-    "levels: answered levels still trigger natural-id ordering for default selection",
+    "levels: same-round default selection uses stored order and skips answered questions",
     answeredLevel,
-    "q2",
+    "q10",
   );
   await selectionCase(
-    "levels: fallback includes answered levels when ordering open questions",
+    "levels: cross-round fallback uses stored order and skips answered questions",
     [settled, ...answeredLevel],
-    "q2",
+    "q10",
   );
   await selectionCase(
     "old session: unlevelled rounds retain original selection order",
