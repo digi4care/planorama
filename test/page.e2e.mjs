@@ -391,7 +391,7 @@ try {
       "no intent line when the session has none",
       (await page.locator("#intent.show").count()) === 0,
     );
-    check("tab title is topic-only without intent", (await page.title()) === "grill · E2E topic");
+    check("tab title is topic-only without intent", (await page.title()) === `${projectLabel} — grill · E2E topic`);
     const withIntent = fixture();
     withIntent.intent = "Decide how sessions remember a user across tabs";
     writeState(withIntent);
@@ -404,7 +404,7 @@ try {
     check(
       "tab title carries the intent",
       (await page.title()) ===
-        "grill · E2E topic — Decide how sessions remember a user across tabs",
+        `${projectLabel} — grill · E2E topic — Decide how sessions remember a user across tabs`,
     );
     writeState(fixture());
     await page.waitForFunction(() => !document.getElementById("intent").classList.contains("show"));
