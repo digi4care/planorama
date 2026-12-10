@@ -14,7 +14,6 @@ import type {
 export const LEVEL_NAMES: Record<ImportanceLevel, string>;
 export const CHECK: string;
 export function levelOf(q: Question | null | undefined): ImportanceLevel | null;
-export function byLevel(list: Question[]): Question[];
 export function navItemTitle(q: Question, level: ImportanceLevel): string;
 export function isOpen(q: Question): boolean;
 export function timeOf(iso: string | number | null | undefined): string;

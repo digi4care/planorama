@@ -200,9 +200,9 @@ every axis; it costs nothing here") rather than inventing a weakness.
 ### Importance levels
 
 - **Sidebar (Q8, Q20):**
-  - Within each round, rows sort by level: Decide carefully and Your call first, then Check,
-    then Skim last. Rounds stay in order, so dependencies never break. Ids within a round may
-    read out of order.
+  - Rounds stay in numerical order; within each round, questions keep their stored order,
+    regardless of importance. Visible importance labels remain cues, not sort instructions.
+    IDs may appear out of sequence if the stored data does.
   - The sidebar shows the level as a **word in small coloured text under the row's title**,
     and only on **Decide carefully** rows (red) and **Your call** rows (purple). Skim and Check
     rows carry no mark.
