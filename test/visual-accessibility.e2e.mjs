@@ -186,6 +186,161 @@ export async function runViewportAccessibilityChecks({
         );
       }
     }
+    // Expose a deterministic resolved visual in the existing session so the
+    // responsive checks exercise the Visualize shell without starting a draw.
+    await page.route(/\/state(?:\?.*)?$/, async (route) => {
+      const state = await (await route.fetch()).json();
+      await route.fulfill({
+        json: {
+          ...state,
+          visual: {
+            kind: "prototype",
+            version: 1,
+            at: "2026-01-01T00:00:00.000Z",
+            note: "viewport fixture",
+            thread: [],
+            stale: false,
+          },
+        },
+      });
+    });
+    await page.route(/\/visual(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: "<!doctype html><title>Visual viewport fixture</title><main>Prototype fixture</main>",
+      }),
+    );
+    await page.goto(url);
+    await page.locator(".item").first().waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#visualize")?.getAttribute("aria-label") ===
+        "Visualize, version 1",
+    );
+    await page.locator("#visualize").click();
+    await page.waitForFunction(() => document.body.classList.contains("visualize"));
+
+    for (const viewport of viewports) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.emulateMedia({ colorScheme: "light" });
+      await selectTheme("system");
+      await page.locator("#theme-toggle").click();
+      await page.waitForFunction(
+        () => document.querySelector("#theme-toggle")?.getAttribute("data-mode") === "light",
+      );
+      await nextPaint();
+
+      const geometry = await page.evaluate(() => {
+        const root = document.documentElement;
+        const regions = ["#visual", "aside"].map((selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return { selector, missing: true };
+          const bounds = element.getBoundingClientRect();
+          return {
+            selector,
+            left: bounds.left,
+            right: bounds.right,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          };
+        });
+        return {
+          pageWidth: root.clientWidth,
+          pageScrollWidth: root.scrollWidth,
+          bodyScrollWidth: document.body.scrollWidth,
+          regions,
+        };
+      });
+      const noOverflow =
+        geometry.pageScrollWidth <= geometry.pageWidth + 1 &&
+        geometry.bodyScrollWidth <= geometry.pageWidth + 1 &&
+        geometry.regions.every(
+          (region) =>
+            !region.missing &&
+            region.left >= -1 &&
+            region.right <= geometry.pageWidth + 1 &&
+            region.scrollWidth <= region.clientWidth + 1,
+        );
+      check(
+        `${viewport.label} / Visualize: no unintended horizontal overflow`,
+        noOverflow,
+        JSON.stringify(geometry),
+      );
+
+      const controls = [];
+      for (const selector of [
+        "#theme-toggle",
+        "#questions-view",
+        "#visualize",
+        "#feedback-in",
+        "#stage-feedback",
+      ]) {
+        const present = (await page.locator(selector).count()) === 1;
+        controls.push({
+          selector,
+          present,
+          reachable: present && (await unobscured(selector)),
+        });
+      }
+      check(
+        `${viewport.label} / Visualize: theme, view switch, and feedback controls are visible and unobscured`,
+        controls.every((item) => item.present && item.reachable),
+        JSON.stringify(controls),
+      );
+
+      await page.locator("#questions-view").click();
+      await page.waitForFunction(() => !document.body.classList.contains("visualize"));
+      const questionsActive =
+        (await page.locator("#questions-view").getAttribute("aria-pressed")) === "true";
+      check(
+        `${viewport.label} / Visualize: view switch returns to Questions`,
+        questionsActive,
+      );
+      await page.locator("#visualize").click();
+      await page.waitForFunction(() => document.body.classList.contains("visualize"));
+      check(
+        `${viewport.label} / Visualize: view switch returns to the visual`,
+        (await page.locator("#visualize").getAttribute("aria-pressed")) === "true",
+      );
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const feedbackActionReachable = await unobscured("#stage-feedback");
+    const feedbackText = "Make the visual feedback entry reachable.";
+    if (feedbackActionReachable) {
+      await page.locator("#feedback-in").fill(feedbackText);
+      await page.locator("#stage-feedback").click();
+      await page.waitForFunction(
+        (text) =>
+          [...document.querySelectorAll("aside .msg.staged")].some((message) =>
+            message.textContent.includes(text),
+          ),
+        feedbackText,
+      );
+    }
+    check(
+      "phone 390×844 / Visualize: feedback action stages the entered note",
+      feedbackActionReachable &&
+        (await page.locator("aside .msg.staged").textContent()).includes(feedbackText),
+      feedbackActionReachable ? "" : "feedback action is not visible and unobscured",
+    );
+    if (feedbackActionReachable) {
+      await page.getByRole("button", { name: "Remove staged message 1" }).click();
+      await page.waitForFunction(
+        (text) =>
+          ![...document.querySelectorAll("aside .msg.staged")].some((message) =>
+            message.textContent.includes(text),
+          ),
+        feedbackText,
+      );
+    }
+
+    await page.locator("#questions-view").click();
+    await page.waitForFunction(() => !document.body.classList.contains("visualize"));
+    await page.unroute(/\/state(?:\?.*)?$/);
+    await page.unroute(/\/visual(?:\?.*)?$/);
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(url);
