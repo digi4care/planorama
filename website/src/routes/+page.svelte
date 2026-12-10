@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { withToken } from "#lib/token.js";
-  import { axesOf, byLevel, fmtMs, hasOptsView, isMulti, isOpen, keyLabel, keysOf, levelOf, recKeys, sameKeys, timeOf } from "#lib/grill-view.js";
+  import { axesOf, fmtMs, hasOptsView, isMulti, isOpen, keyLabel, keysOf, levelOf, recKeys, sameKeys, timeOf } from "#lib/grill-view.js";
   import PageHeader from "#lib/components/PageHeader.svelte";
   import QuestionNav from "#lib/components/QuestionNav.svelte";
   import QuestionCard from "#lib/components/QuestionCard.svelte";
@@ -117,7 +117,7 @@
     }
     return [...groups.entries()]
       .sort(([left], [right]) => left - right)
-      .map(([round, list]): Round => [round, byLevel(list)]);
+      .map(([round, list]): Round => [round, list]);
   };
   const firstOpen = (): Question | null => {
     const all = rounds();
