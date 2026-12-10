@@ -2,49 +2,67 @@
    relies on default browser styles, and Tailwind stays build-config-only. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f7f4ee, #16130f);
-  --panel: light-dark(#ffffff, #1e1a15);
-  --ink: light-dark(#1f1c18, #ece7dd);
-  --ink-2: light-dark(#625b51, #b3aa9c);
-  --ink-3: light-dark(#6b6359, #948c81);
-  --disabled-fill: light-dark(#7a7268, #7d7568);
-  --rule: light-dark(#e6e0d4, #322c24);
-  --control-border: light-dark(#8a8375, #7a7369);
-  --hover: light-dark(#efebe3, #2a241d);
-  --accent: light-dark(#9a3a26, #d9d1c3);
-  --ok: light-dark(#3d6b4a, #7fb08d);
-  --ok-soft: light-dark(#e3eee5, #1f2b22);
-  --ok-deep: light-dark(#2f5a3b, #6ea07c);
-  --ok-pulse: light-dark(#4f7f5f, #a9d6b6);
-  --stage: light-dark(#b8791f, #d9a441);
-  --stage-text: light-dark(#7f5413, #d9a441);
-  --stage-soft: light-dark(#f8ecd2, #2e2616);
-  --warn-soft: light-dark(#fbe9e4, #38211b);
-  /* Text and ticks on an --accent or --ok fill. Those fills turn light in the dark theme, where white on them drops to 3:1 and below. */
-  --on-fill: light-dark(#ffffff, #16130f);
-  /* Importance levels and rating chips. In the dark theme the accent is a neutral off-white, so
-     red means only Decide carefully (its own --careful, which never moves with the accent) or a
-     poor rating. */
-  --accent-soft: light-dark(#fbefeb, #2c2720);
-  --accent-line: light-dark(#e7c9c0, #4a4238);
-  --careful: light-dark(#9a3a26, #e0785c);
-  --careful-soft: light-dark(#fbefeb, #38211b);
-  --careful-line: light-dark(#e7c9c0, #5a2e24);
-  --stage-line: light-dark(#ecd6ae, #4a3a1c);
-  --taste: light-dark(#5d4a86, #b4a2e0);
-  --taste-soft: light-dark(#f1edf7, #251f33);
-  --taste-line: light-dark(#d6cde6, #3d3352);
-  --check-ink: light-dark(#7f5413, #e0b45a);
-  --skim-ink: light-dark(#625b51, #b3aa9c);
-  --chip-g-bg: light-dark(#e3eee5, #1f2b22);
-  --chip-g-ink: light-dark(#2f5a3b, #8fc29d);
-  --chip-g-line: light-dark(#c7dccb, #2f4a36);
-  --chip-x-bg: light-dark(#f8ecd2, #2e2616);
-  --chip-x-ink: light-dark(#7f5413, #e0b45a);
-  --chip-x-line: light-dark(#ead3a2, #4a3a1c);
-  --chip-p-bg: light-dark(#fbe4dd, #38211b);
-  --chip-p-ink: light-dark(#9a3a26, #ec8b72);
-  --chip-p-line: light-dark(#f0c7bb, #5a2e24);
+
+  /* Surfaces / text (Latte light | Mocha dark) */
+  --bg: light-dark(#f6f1eb, #1b1613); /* app canvas */
+  --panel: light-dark(#fcfaf7, #241e1a); /* cards/panels/header/footer */
+  --ink: light-dark(#2c241e, #eae1d7); /* primary text */
+  --ink-2: light-dark(#64584f, #b8aa9d); /* secondary text/metadata */
+  --ink-3: light-dark(#6e6258, #9c8f83); /* tertiary/quiet metadata (still readable) */
+  --disabled-fill: light-dark(#7a6f65, #6e645a); /* disabled solid fill */
+  --disabled-ink: #fcf8f4; /* disabled solid-fill text (theme-invariant latte-foam) */
+  --rule: light-dark(#e5ddd2, #3a332d); /* dividers/borders */
+  --control-border: light-dark(#8a7e72, #7a6e63); /* input/control borders */
+  --hover: light-dark(#eee7dd, #332b26); /* hover/soft surface */
+
+  /* Action / focus / current (mocha in light, latte-foam in dark) */
+  --accent: light-dark(#6b4c3a, #d7c2ae);
+  --accent-soft: light-dark(#f5eeea, #332a25);
+  --accent-line: light-dark(#d8c7bc, #5a4a3f);
+
+  /* Status: success/answered/ready (green, meaning preserved) */
+  --ok: light-dark(#4a6a52, #8fb79a);
+  --ok-soft: light-dark(#e7efe8, #243029);
+  --ok-deep: light-dark(#3d5a45, #7fa98c);
+  --ok-pulse: light-dark(#6a8e73, #a8d0b3);
+
+  /* Status: staged/waiting/caution (amber, meaning preserved) */
+  --stage: light-dark(#b07a2a, #d8ae5a);
+  --stage-text: light-dark(#875d18, #d8ae5a);
+  --stage-soft: light-dark(#f7eedb, #342b1c);
+  --stage-line: light-dark(#e6d2a8, #5a4725);
+
+  /* Soft warning surface (banner/warn backgrounds) */
+  --warn-soft: light-dark(#f8eae5, #3a2622);
+
+  /* Text/icon on accent/ok solid fills */
+  --on-fill: light-dark(#fcf8f4, #1b1613);
+
+  /* Semantic emphasis: "Decide carefully" / poor rating (terracotta, NOT the action accent) */
+  --careful: light-dark(#a14a3a, #d88774);
+  --careful-soft: light-dark(#f8ece8, #3a2622);
+  --careful-line: light-dark(#e3c7be, #6a3a30);
+
+  /* Secondary semantic: "Your call"/taste (muted plum, distinct) */
+  --taste: light-dark(#6a5c82, #bba8d8);
+  --taste-soft: light-dark(#f1edf4, #2a2433);
+  --taste-line: light-dark(#d6ccdf, #4a3f5a);
+
+  /* Level label inks */
+  --check-ink: light-dark(#875d18, #e0bc6a);
+  --skim-ink: light-dark(#64584f, #b8aa9d);
+
+  /* Rating chips (good/mixed/poor) - meaning preserved */
+  --chip-g-bg: light-dark(#e7efe8, #243029);
+  --chip-g-ink: light-dark(#3d5a45, #9fcaa9);
+  --chip-g-line: light-dark(#c9d8cb, #3a5742);
+  --chip-x-bg: light-dark(#f7eedb, #342b1c);
+  --chip-x-ink: light-dark(#875d18, #e0bc6a);
+  --chip-x-line: light-dark(#e6d2a8, #5a4725);
+  --chip-p-bg: light-dark(#f8e7e2, #3a2622);
+  --chip-p-ink: light-dark(#a14a3a, #e79a88);
+  --chip-p-line: light-dark(#ebcfc6, #6a3a30);
+
   --serif: "Iowan Old Style", Charter, Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
@@ -165,6 +183,18 @@ header h1 {
 header .path {
   color: var(--ink-3);
   font-size: 13px;
+}
+.page-meta {
+  min-width: 0;
+  max-width: 100%;
+}
+#project-context {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 #intent {
   display: none;
@@ -361,7 +391,7 @@ header.working #progress {
 #visualize:disabled {
   background: var(--disabled-fill);
   border-color: var(--disabled-fill);
-  color: #fff;
+  color: var(--disabled-ink);
 }
 #visualize[aria-pressed="true"]:disabled {
   background: var(--accent-soft);
@@ -780,7 +810,7 @@ body.visualize main {
   width: 100%;
   height: 100%;
   border: 0;
-  background: #fff;
+  background: var(--panel);
   display: block;
 }
 #visual-wait {
@@ -1315,7 +1345,7 @@ button:disabled,
 button.primary:disabled {
   background: var(--disabled-fill);
   border-color: var(--disabled-fill);
-  color: #fff;
+  color: var(--disabled-ink);
   cursor: default;
 }
 main .empty {

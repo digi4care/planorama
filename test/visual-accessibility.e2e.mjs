@@ -158,6 +158,21 @@ export async function runViewportAccessibilityChecks({
     );
     await page.goto(url);
     await page.locator(".item").first().waitFor();
+    const initialState = await page.evaluate(async () => {
+      try {
+        const response = await fetch("/state", { cache: "no-store" });
+        return response.ok ? await response.json() : null;
+      } catch {
+        return null;
+      }
+    });
+    const projectSegments = String(initialState?.project || "")
+      .split(/[\\/]/)
+      .filter(Boolean);
+    const projectLabel =
+      projectSegments.length >= 2
+        ? `${projectSegments[projectSegments.length - 1]} — ${projectSegments[projectSegments.length - 2]}`
+        : projectSegments[0] || "";
 
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -174,6 +189,15 @@ export async function runViewportAccessibilityChecks({
         };
         const themeControlMatches =
           displayedTheme.mode === theme.mode && displayedTheme.label === modeLabels[theme.mode];
+        const projectContextVisible = await page
+          .getByText(`Project: ${projectLabel}`, { exact: true })
+          .isVisible()
+          .catch(() => false);
+        check(
+          `${viewport.label} / ${theme.label}: Project context remains visible`,
+          projectContextVisible,
+        );
+
         check(
           `${viewport.label} / ${theme.label}: theme control reflects the selected mode`,
           themeControlMatches,

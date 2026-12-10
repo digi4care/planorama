@@ -15,6 +15,7 @@
     working: boolean;
     topic: string;
     docPath: string;
+    projectLabel: string;
     intentText: string;
     levelled: boolean;
     terms: Term[];
@@ -42,6 +43,7 @@
     working,
     topic,
     docPath,
+    projectLabel,
     intentText,
     levelled,
     terms,
@@ -75,7 +77,12 @@
 <div id="banner" class={banner.cls}>{banner.text}</div>
 <header class:working={working}>
   <h1 id="topic">{topic}</h1>
-  <span class="path" id="doc-path">{docPath}</span>
+  <div class="page-meta">
+    <span class="path" id="doc-path">{docPath}</span>
+    {#if projectLabel}
+      <span class="path" id="project-context">Project: {projectLabel}</span>
+    {/if}
+  </div>
   <IntentLine intentText={intentText} />
   <HeaderPops levelled={levelled} terms={terms} sPresent={sPresent} />
   <div id="view-switch" role="group" aria-label="View">
