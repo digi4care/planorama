@@ -3,28 +3,16 @@
 // what it needs as an argument, so the page and the child components can reuse
 // the same definitions without a shared store.
 
-// Importance levels: how much attention a question deserves. Within a round the list sorts where
-// your judgment matters first; a question with no level sorts with Check, and a round with no
-// levels at all keeps its order, so an older session looks exactly as it did.
+// Importance levels: how much attention a question deserves. Questions keep their stored order
+// within each round; importance labels remain visible.
 export const LEVEL_NAMES = {
   careful: "Decide carefully",
   yours: "Your call",
   check: "Check",
   skim: "Skim",
 };
-const LEVEL_RANK = { careful: 0, yours: 1, check: 2, skim: 3 };
 export const levelOf = (q) =>
   q && typeof q.level === "string" && Object.hasOwn(LEVEL_NAMES, q.level) ? q.level : null;
-export const byLevel = (list) =>
-  !list.some(levelOf)
-    ? list
-    : list
-        .slice()
-        .sort(
-          (a, b) =>
-            LEVEL_RANK[levelOf(a) || "check"] - LEVEL_RANK[levelOf(b) || "check"] ||
-            String(a.id).localeCompare(String(b.id), undefined, { numeric: true }),
-        );
 export const navItemTitle = (q, lv) =>
   LEVEL_NAMES[lv] + (q.levelReason ? " · " + q.levelReason : "");
 

@@ -2367,15 +2367,19 @@ try {
   );
   writeState(s);
   await page.reload();
-  await page.locator('.item[data-q="q9"]').waitFor();
+  await page.locator('.item[data-q="q7"]').waitFor();
   check(
-    "levels: default selection follows the current round order",
-    (await page.locator(".item.selected").getAttribute("data-q")) === "q9",
+    "levels: default selection follows the stored order of open questions",
+    (await page.locator(".item.selected").getAttribute("data-q")) === "q7",
   );
   check(
-    "levels: within a round, Decide carefully and Your call first, then Check (and unlevelled), then Skim; earlier rounds keep their order",
+    "levels: the first open question retains its Skim label",
+    (await page.locator(".card .imp.skim b").textContent()) === "Skim",
+  );
+  check(
+    "levels: rounds stay numerically sorted and questions keep stored order regardless of importance",
     JSON.stringify(await page.locator("nav .item .id").allTextContents()) ===
-      '["Q1","Q2","Q3","Q4","Q9","Q10","Q8","Q11","Q12","Q7"]',
+      '["Q1","Q2","Q3","Q4","Q7","Q8","Q9","Q10","Q11","Q12"]',
     JSON.stringify(await page.locator("nav .item .id").allTextContents()),
   );
   check(
@@ -2483,6 +2487,7 @@ try {
   check(
     "levels: Check pill; durable is still not shown on a durable question",
     (await page.locator(".imp.check").count()) === 1 &&
+      (await page.locator(".imp.check b").textContent()) === "Check" &&
       !(await page.locator(".crumb").textContent()).includes("durable"),
   );
   await page.locator('.item[data-q="q11"]').click();
@@ -2492,6 +2497,7 @@ try {
   check(
     "your call: purple pill, My lean instead of Recommended, Leaning in the why",
     (await page.locator(".imp.yours").count()) === 1 &&
+      (await page.locator(".imp.yours b").textContent()) === "Your call" &&
       (await page.locator(".opt.rec").count()) === 0 &&
       (await page.locator(".opt.lean .tag").textContent()) === "My lean" &&
       (await page.locator(".opt.lean").getAttribute("data-opt")) === "B" &&
@@ -2513,7 +2519,8 @@ try {
   check(
     "multi: every option carries chips; the recommended set is marked",
     (await page.locator(".opt .chips").count()) === 3 &&
-      (await page.locator(".opt.rec").count()) === 2,
+      (await page.locator(".opt.rec").count()) === 2 &&
+      (await page.locator(".imp.check b").textContent()) === "Check",
   );
   await page.locator('.opt[data-opt="B"] .chip').first().click();
   check(
