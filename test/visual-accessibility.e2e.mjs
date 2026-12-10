@@ -351,7 +351,7 @@ export async function runViewportAccessibilityChecks({
         const present = (await page.locator(selector).count()) === 1;
         if (selector === "#feedback-in" && present) {
           await page.locator(selector).evaluate((element) => {
-            element.scrollIntoView({ block: "center", inline: "nearest" });
+            element.scrollIntoView({ block: "start", inline: "nearest" });
           });
           await nextPaint();
         }
