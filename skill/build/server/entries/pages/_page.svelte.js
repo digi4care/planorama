@@ -152,14 +152,17 @@ function ThemeButton($$renderer, $$props) {
 // src/lib/components/PageHeader.svelte
 function PageHeader($$renderer, $$props) {
 	$$renderer.component(($$renderer) => {
-		let { banner, working, topic, docPath, intentText, levelled, terms, sPresent, viz, subagentHidden, view, hasVisual, visualVersion, stale, useSubagent, unheard, agentDotClass, statusWorking, statusTimer, agentStatusText, theme, onVisualize, onSubagentChange, onCycleTheme, onQuestions } = $$props;
+		let { banner, working, topic, docPath, projectLabel, intentText, levelled, terms, sPresent, viz, subagentHidden, view, hasVisual, visualVersion, stale, useSubagent, unheard, agentDotClass, statusWorking, statusTimer, agentStatusText, theme, onVisualize, onSubagentChange, onCycleTheme, onQuestions } = $$props;
 		const visualizePrimary = () => !hasVisual && !viz.disabled && !viz.hidden;
 		function visualizeAriaLabel() {
 			if (viz.spin) return "Visualizing…";
 			if (!hasVisual) return "Visualize";
 			return `Visualize, version ${visualVersion}${stale ? ", out of date" : ""}`;
 		}
-		$$renderer.push(`<div id="banner"${attr_class(clsx(banner.cls))}>${escape_html(banner.text)}</div> <header${attr_class("", void 0, { "working": working })}><h1 id="topic">${escape_html(topic)}</h1> <span class="path" id="doc-path">${escape_html(docPath)}</span> `);
+		$$renderer.push(`<div id="banner"${attr_class(clsx(banner.cls))}>${escape_html(banner.text)}</div> <header${attr_class("", void 0, { "working": working })}><h1 id="topic">${escape_html(topic)}</h1> <div class="page-meta"><span class="path" id="doc-path">${escape_html(docPath)}</span> `);
+		if (projectLabel) $$renderer.push(`<!--[0--><span class="path" id="project-context">Project: ${escape_html(projectLabel)}</span>`);
+		else $$renderer.push("<!--[-1-->");
+		$$renderer.push(`<!--]--></div> `);
 		IntentLine($$renderer, { intentText });
 		$$renderer.push(`<!----> `);
 		HeaderPops($$renderer, {
@@ -1172,7 +1175,15 @@ function _page($$renderer, $$props) {
 		const intentText = derived(() => "");
 		const terms = derived(() => []);
 		const levelled = derived(() => qs().some(levelOf));
-		const pageTitle = derived(() => "grill");
+		const projectLabel = derived(() => {
+			const segments = String("").split(/[\\/]/).filter(Boolean);
+			if (segments.length >= 2) return `${segments[segments.length - 1]} — ${segments[segments.length - 2]}`;
+			return segments[0] || "";
+		});
+		const pageTitle = derived(() => {
+			const baseTitle = "grill";
+			return projectLabel() ? `${projectLabel()} — ${baseTitle}` : baseTitle;
+		});
 		const banner = derived(() => {
 			return {
 				cls: "",
@@ -1366,6 +1377,7 @@ function _page($$renderer, $$props) {
 			working: agentWorking(),
 			topic: pageTopic(),
 			docPath: docPath(),
+			projectLabel: projectLabel(),
 			intentText: intentText(),
 			levelled: levelled(),
 			terms: terms(),

@@ -2,7 +2,7 @@
 //   PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/page.e2e.mjs
 // or, with @playwright/test installed next to this repo, just `node test/page.e2e.mjs`.
 import { spawn, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -287,6 +287,27 @@ try {
   });
   await page.goto(url);
   await page.locator(".item").first().waitFor();
+  // Project identity regression (grill-with-ui-lmu.10): visible Project context + project-first title.
+  const projectSegments = String(base.project || "")
+    .split(/[\\/]/)
+    .filter(Boolean);
+  const projectLabel =
+    projectSegments.length >= 2
+      ? `${projectSegments[projectSegments.length - 1]} — ${projectSegments[projectSegments.length - 2]}`
+      : projectSegments[0] || "";
+  check(
+    "project identity: visible Project metadata line",
+    (await page.getByText(`Project: ${projectLabel}`, { exact: true }).count()) > 0,
+  );
+
+  check(
+    "project identity: full project path is not visible",
+    !(await page.content()).includes(String(base.project || "")),
+  );
+  check(
+    "project identity: browser title is project-first",
+    (await page.title()) === `${projectLabel} — grill · ${base.topic || ""}`,
+  );
   await runViewportAccessibilityChecks({ browser, url, check, contrast, captureCandidate });
   // An old session (no axes, no levels, no ratings) renders as it always did.
   check(
@@ -2972,6 +2993,130 @@ else {
       lanSrv.on("exit", res);
       lanSrv.kill();
     });
+  }
+}
+// Project identity disambiguation: same basename, different parents.
+{
+  const parentA = mkdtempSync(join(tmpdir(), "project-parent-a-"));
+  const parentB = mkdtempSync(join(tmpdir(), "project-parent-b-"));
+  const sharedBase = "shared-project";
+  const projectA = join(parentA, sharedBase);
+  const projectB = join(parentB, sharedBase);
+  mkdirSync(projectA, { recursive: true });
+  mkdirSync(projectB, { recursive: true });
+  const makeSession = (projectDir) => {
+    const out = execFileSync(process.execPath, [SERVER, "new", "--topic", "Same topic", "--doc", "docs/same.md"], {
+      encoding: "utf8",
+      env,
+      cwd: projectDir,
+    });
+    return JSON.parse(out).session;
+  };
+  const sessionA = makeSession(projectA);
+  const sessionB = makeSession(projectB);
+  const labelFor = (projectDir) => {
+    const segs = String(projectDir).split(/[\\/]/).filter(Boolean);
+    return segs.length >= 2 ? `${segs[segs.length - 1]} — ${segs[segs.length - 2]}` : segs[0] || "";
+  };
+  const labelA = labelFor(projectA);
+  const labelB = labelFor(projectB);
+  const spawnServe = (sessionDir) => {
+    const child = spawn(process.execPath, [SERVER, "serve", "--session", sessionDir], { env, stdio: ["ignore", "pipe", "inherit"] });
+    let buf = "";
+    const lines = [];
+    const waiters = [];
+    child.stdout.on("data", (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        lines.push(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+        waiters.splice(0).forEach((w) => w());
+      }
+    });
+    const nth = (n) => new Promise((res) => { const c = () => (lines.length >= n ? res(lines[n - 1]) : waiters.push(c)); c(); });
+    const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
+    return { child, lines, nth, stop };
+  };
+  let srvA, srvB, browserA, browserB, pageA, pageB;
+  try {
+    srvA = spawnServe(sessionA);
+    srvB = spawnServe(sessionB);
+    const readyA = JSON.parse(await srvA.nth(1));
+    const readyB = JSON.parse(await srvB.nth(1));
+    browserA = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
+    browserB = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
+    pageA = await browserA.newPage({ viewport: { width: 1440, height: 900 } });
+    pageB = await browserB.newPage({ viewport: { width: 1440, height: 900 } });
+    await pageA.goto(readyA.url);
+    await pageB.goto(readyB.url);
+    await pageA.getByText(`Project: ${labelA}`, { exact: true }).waitFor();
+    await pageB.getByText(`Project: ${labelB}`, { exact: true }).waitFor();
+    await pageA.waitForFunction((expected) => document.title.startsWith(expected), labelA);
+    await pageB.waitForFunction((expected) => document.title.startsWith(expected), labelB);
+    check("project identity: instance A shows its own Project metadata", (await pageA.getByText(`Project: ${labelA}`, { exact: true }).count()) > 0);
+    check("project identity: instance B shows its own Project metadata", (await pageB.getByText(`Project: ${labelB}`, { exact: true }).count()) > 0);
+    check("project identity: no cross-label leakage A", (await pageA.getByText(`Project: ${labelB}`, { exact: true }).count()) === 0);
+    check("project identity: no cross-label leakage B", (await pageB.getByText(`Project: ${labelA}`, { exact: true }).count()) === 0);
+    check("project identity: title A", (await pageA.title()) === `${labelA} — grill · Same topic`);
+    check("project identity: title B", (await pageB.title()) === `${labelB} — grill · Same topic`);
+    await pageA.reload();
+    await pageB.reload();
+    await pageA.getByText(`Project: ${labelA}`, { exact: true }).waitFor();
+    await pageB.getByText(`Project: ${labelB}`, { exact: true }).waitFor();
+    await pageA.waitForFunction((expected) => document.title.startsWith(expected), labelA);
+    await pageB.waitForFunction((expected) => document.title.startsWith(expected), labelB);
+    check("project identity: Project metadata survives reload A", (await pageA.getByText(`Project: ${labelA}`, { exact: true }).count()) > 0);
+    check("project identity: Project metadata survives reload B", (await pageB.getByText(`Project: ${labelB}`, { exact: true }).count()) > 0);
+    check("project identity: title survives reload A", (await pageA.title()) === `${labelA} — grill · Same topic`);
+    check("project identity: title survives reload B", (await pageB.title()) === `${labelB} — grill · Same topic`);
+  } finally {
+    await browserA?.close();
+    await browserB?.close();
+    await srvA?.stop();
+    await srvB?.stop();
+    for (const dir of [projectA, projectB, sessionA, sessionB, parentA, parentB]) {
+      try { rmSync(dir, { recursive: true, force: true }); } catch {}
+    }
+  }
+}
+
+// Missing project fallback.
+{
+  const projectDir = mkdtempSync(join(tmpdir(), "missing-project-"));
+  const sessionDir = execFileSync(process.execPath, [SERVER, "new", "--topic", "Fallback topic", "--doc", "docs/fallback.md"], { encoding: "utf8", env, cwd: projectDir });
+  const session = JSON.parse(sessionDir).session;
+  const statePath = join(session, "state.json");
+  const st = JSON.parse(readFileSync(statePath, "utf8"));
+  st.project = "";
+  writeFileSync(statePath, JSON.stringify(st, null, 2));
+  const srv = spawn(process.execPath, [SERVER, "serve", "--session", session], { env, stdio: ["ignore", "pipe", "inherit"] });
+  let buf = "";
+  const lines = [];
+  const waiters = [];
+  srv.stdout.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 0) { lines.push(buf.slice(0, i)); buf = buf.slice(i + 1); waiters.splice(0).forEach((w) => w()); } });
+  const nth = (n) => new Promise((res) => { const c = () => (lines.length >= n ? res(lines[n - 1]) : waiters.push(c)); c(); });
+  const stop = () => new Promise((res) => { if (srv.exitCode !== null) return res(); srv.on("exit", res); srv.kill(); });
+  try {
+    const ready = JSON.parse(await nth(1));
+    const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.goto(ready.url);
+      await page.waitForFunction(() => document.title === "grill · Fallback topic");
+      check("project identity: no Project metadata when project missing", (await page.getByText(/Project:/).count()) === 0);
+      check("project identity: fallback title preserved", (await page.title()) === "grill · Fallback topic");
+    } finally {
+      await browser.close();
+    }
+    await stop();
+    try { rmSync(projectDir, { recursive: true, force: true }); } catch {}
+    try { rmSync(session, { recursive: true, force: true }); } catch {}
+  } catch (e) {
+    await stop();
+    try { rmSync(projectDir, { recursive: true, force: true }); } catch {}
+    try { rmSync(session, { recursive: true, force: true }); } catch {}
+    throw e;
   }
 }
 

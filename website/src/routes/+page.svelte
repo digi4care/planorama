@@ -380,7 +380,15 @@
   const intentText: string = $derived(S && typeof S.intent === "string" ? S.intent.trim() : "");
   const terms: Term[] = $derived(S && Array.isArray(S.terms) ? S.terms : []);
   const levelled: boolean = $derived(qs().some(levelOf));
-  const pageTitle: string = $derived(!S ? "grill" : intentText ? "grill · " + (S.topic || "") + " — " + intentText.slice(0, 80) : "grill · " + (S.topic || ""));
+  const projectLabel: string = $derived.by((): string => {
+    const segments = String(S?.project || "").split(/[\\/]/).filter(Boolean);
+    if (segments.length >= 2) return `${segments[segments.length - 1]} — ${segments[segments.length - 2]}`;
+    return segments[0] || "";
+  });
+  const pageTitle: string = $derived.by((): string => {
+    const baseTitle = !S ? "grill" : intentText ? "grill · " + (S.topic || "") + " — " + intentText.slice(0, 80) : "grill · " + (S.topic || "");
+    return projectLabel ? `${projectLabel} — ${baseTitle}` : baseTitle;
+  });
   const banner: Banner = $derived.by((): Banner => {
     if (S && S.finished) return { cls: "show done", text: `Finished · the design doc was written to ${S.finished.doc || S.doc || "the doc path"}${S.finished.visual ? ", the visual to " + S.finished.visual : ""}${S.finished.at ? " at " + timeOf(S.finished.at) : ""}.` };
     if (gone) return { cls: "show", text: "Server gone. Resume the grill from the terminal; this tab reconnects by itself." };
@@ -591,6 +599,7 @@
   working={agentWorking}
   topic={pageTopic}
   docPath={docPath}
+  projectLabel={projectLabel}
   intentText={intentText}
   levelled={levelled}
   terms={terms}

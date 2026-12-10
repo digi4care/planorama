@@ -2,11 +2,11 @@
 
 ## Scope
 
-Inventory the existing Questions and Visualize views and define the boundary for a future redesign. This brief does not authorize implementation. Existing decision, copy, persistence, and send behavior remain unchanged unless a later approved brief explicitly changes them.
+Inventory the existing Questions and Visualize views and define the boundary for redesign work. This brief authorizes only the user-approved mocha/latte color-token refinement described under Palette; it does not authorize layout or behavior redesign or other changes. Existing decision, copy, persistence, send behavior, and interaction contracts remain unchanged.
 
 ## Identity direction
 
-**Approved direction: evolve the existing visual identity; do not replace it.** Keep its warm paper/ink palette, serif headings, system sans body, status semantics, and light/dark theme behavior. Improve hierarchy, responsive fit, legibility, keyboard access, and state communication within that identity.
+**Approved direction: evolve the existing visual identity; do not replace it.** Use a latte-warm light theme and a mocha/espresso dark theme, while preserving light/dark/system mode semantics. Keep action, selection, and focus roles cohesive; retain distinct semantic colors for success, staged/waiting, careful/poor, and taste. Layout, behavior, typography, and existing interaction contracts remain unchanged. Meet WCAG AA contrast requirements. Preserve the existing project-identity contract below.
 
 ## Current interface inventory
 
@@ -16,7 +16,7 @@ Evidence: inspected the running app in an isolated session with representative s
 
 - Header: topic and document path; optional intent and terms/levels popovers; Questions/Visualize switch; optional subagent toggle; agent/listener status; System/Light/Dark theme control.
 - Footer: staged-action summary, send availability/reason, keyboard hint, Finish action/confirmation, and Send to Agent.
-- Light and dark themes retain the same structural hierarchy. Light mode uses warm paper/panel surfaces and a muted red accent; dark mode uses charcoal/brown surfaces and a quieter neutral accent. Green and amber distinguish answered/success and staged/waiting states.
+- **Current-state observation, not approved palette direction:** Light and dark themes retain the same structural hierarchy. Light mode uses warm paper/panel surfaces and a muted red accent; dark mode uses charcoal/brown surfaces and a quieter neutral accent. Green and amber distinguish answered/success and staged/waiting states.
 
 ### Questions view
 
@@ -60,9 +60,13 @@ Evidence: inspected the running app in an isolated session with representative s
 - **Responsive:** preserve usable Questions and Visualize flows at desktop, tablet, and narrow phone widths; no horizontal overflow. At 390×844, the full question composer and its action must remain visible and operable without being covered by the sticky footer; primary actions must remain reachable while scrolling. Treat the current 760px breakpoint as evidence, not an immutable design rule.
 - **Keyboard/accessibility:** every action and status remains available without a pointer. Preserve Enter/Space activation on custom question-nav buttons and the send shortcut; provide visible focus, meaningful labels, semantic status, and non-color status cues. Do not trap focus in popovers or confirmation.
 - **Theme:** preserve System/Light/Dark selection and persistence. Check contrast and status legibility independently in both explicit themes and system mode.
+- **Palette:** use warm latte tones for light mode and mocha/espresso tones for dark mode. Keep action, selection, and focus colors cohesive, while success, staged/waiting, careful/poor, and taste remain distinct semantic roles. Preserve System/Light/Dark selection and persistence. Check text and non-text contrast against WCAG AA in both explicit themes and system mode; this is a requirement, not a claim that contrast has already been verified.
 - **Reduced motion:** honor `prefers-reduced-motion`; retain a legible non-motion status signal. The current CSS substitutes slow opacity pulses for some moving indicators; do not add motion that is required to understand state.
 - **Identity:** evolve, as approved above. Preserve the warm restrained identity rather than introducing a new visual world.
+- **Project identity:** Place a functional inline metadata line displaying `Project: {basename — parent}` directly below the existing document-path line in the same `PageHeader` metadata block; never place it above the topic heading or style it as an eyebrow/kicker. Derive the value from the last two normalized path segments as `basename — parent` (project folder first, parent directory as the disambiguating suffix), or use the basename alone when there is only one segment; never display the full absolute path. Use the existing muted system-sans theme tokens, keep the line visible across viewport sizes and themes, and truncate long values to one line, preserving as much of the basename prefix as possible and sacrificing the trailing parent context first. The display/test oracle should expect this basename-first label and suffix order, including basename-prefix-first truncation.
+- Prefix the existing document title with `projectLabel —` when a project value is present, using the same basename-first/parent-suffix order. If the project is absent or empty, omit the label and preserve the current document title.
+- This is display-only: do not change navigation, component styling conventions, state/event/`/send` behavior, Monitor behavior, or security behavior. Existing git worktrees share one project root and identity. Different project roots with the same final two path segments can collide; document this limitation and do not address it by exposing the full path.
 
 ## Approval gate
 
-The visual-identity choice is approved as “evolve.” The user explicitly approved this complete inventory/constraint brief. No redesign implementation begins before that approval.
+The existing visual identity and complete inventory/constraint brief are approved. The user has also explicitly approved the mocha/latte palette refinement, and this brief authorizes that color-token change only. Layout/behavior redesign and any other changes remain outside the approved scope.
