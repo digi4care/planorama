@@ -437,7 +437,9 @@ On a `finish` action, or when the user says finish in the terminal:
    is in flight and inline drawing is selected, draw before step 2 and export it in the same patch. An in-flight
    draw must land first; queue any further reconciliation under those same rules.
 4. Once there is no draw in flight and the exports are complete, stop the persistent
-   Monitor with TaskStop, or stop the server as described in Wait mode.
+   Monitor with TaskStop. A server already serving this session exits automatically shortly
+   after the final `finished` patch; a server started after the session was already finished
+   stays available for review and must be stopped manually when review is done.
 5. Print one line with the doc path (and the visual's). End.
 
 ## Wait mode (agents without a Monitor tool)
@@ -480,8 +482,10 @@ Keep this loop active in the current agent turn:
    is still active, resume it. Publishing a finished prototype is not finishing the grill.
 
 The user does not need to type "continue" in the terminal to deliver a browser Send.
-Only stop under the turn-boundary conditions above. On Finish, once the doc and any final
-visual are saved, stop the server using the verified `pid` in `<session>/server.json`.
+Only stop under the turn-boundary conditions above. On Finish, a server already serving
+the session exits automatically shortly after the final `finished` patch. If you started
+the server after the session was already finished, leave it available for review and stop it
+manually using the verified `pid` in `<session>/server.json` when review is done.
 
 ## state.json
 

@@ -1432,3 +1432,45 @@ test("serve --open: no opener (headless) or a failing one leaves one stderr note
     assert.equal(JSON.parse(await s.out.nth(2)).seq, 1, `${why}: stdout untouched`);
   }
 });
+
+// ---- server lifecycle: a finished grill stops its Planorama server ----
+test("serve --detach: after a grill finishes, its Node server process has exited", async (t) => {
+  const { session } = newSession(tmp("grill-finish-one-"));
+  t.after(killSessionServer(session));
+  const ready = JSON.parse(detach(session).stdout.trim());
+  const pid = ready.pid;
+  t.after(() => killPid(pid));
+  assert.ok(pidAlive(pid), "server is running before finish");
+
+  applied(session, { finished: { doc: "docs/one-design.md" }, agent: { status: "waiting" } });
+
+  let exited = false;
+  for (let i = 0; i < 100 && !exited; i++) {
+    if (!pidAlive(pid)) exited = true;
+    else await sleep(100);
+  }
+  assert.ok(exited, `server process ${pid} is still alive after the grill finished`);
+}, { timeout: 30000 });
+
+test("serve --detach: finishing multiple grills leaves no detached Planorama server processes running", async (t) => {
+  const sessions = [newSession(tmp("grill-finish-a-")).session, newSession(tmp("grill-finish-b-")).session];
+  const pids = [];
+  for (const session of sessions) {
+    t.after(killSessionServer(session));
+    const ready = JSON.parse(detach(session).stdout.trim());
+    pids.push(ready.pid);
+    t.after(() => killPid(ready.pid));
+  }
+  for (const pid of pids) assert.ok(pidAlive(pid), `server ${pid} is running before finish`);
+
+  for (const session of sessions) {
+    applied(session, { finished: { doc: "docs/x-design.md" }, agent: { status: "waiting" } });
+  }
+
+  let allExited = false;
+  for (let i = 0; i < 100 && !allExited; i++) {
+    allExited = pids.every((pid) => !pidAlive(pid));
+    if (!allExited) await sleep(100);
+  }
+  for (const pid of pids) assert.ok(!pidAlive(pid), `detached Planorama server ${pid} is still running after its grill finished`);
+}, { timeout: 30000 });
