@@ -2019,6 +2019,14 @@ try {
         (await page.locator(".opt-select").first().isDisabled()),
     );
 
+    // The review server exits once a session is finished; restart it so the
+    // subsequent synthetic (unfinished) fixture can be observed by a fresh
+    // server while the session state is still finished.
+    await srv.stop();
+    srv = startServe();
+    const readyFinished = JSON.parse(await srv.nth(1));
+    check("restart reuses the port", readyFinished.url === url, readyFinished.url);
+
     // multi question: options toggle into a set, the recommendation is a set, the send carries options
     s = fixture();
     s.agent = { status: "waiting", since: new Date().toISOString(), handled: 6 };
