@@ -452,6 +452,28 @@ function selfAddresses({ port, anyInterface, display, lanUrl }) {
   }
   return { hosts, origins: hosts.map((h) => `http://${h}`) };
 }
+// A grill finished by a separate `patch` process leaves this serve process behind (especially
+// when detached). Poll this session's own state and exit after a short grace so the page can
+// observe the finished state. A session already finished when serve starts stays up for review.
+function sessionFinished(st) {
+  return !!st && typeof st.finished === "object" && st.finished !== null && !Array.isArray(st.finished);
+}
+function stopWhenSessionFinished(session, srv, finishedAtStart) {
+  if (finishedAtStart) return;
+  let stopping = false;
+  const poll = setInterval(() => {
+    if (stopping) return;
+    if (!sessionFinished(readState(session))) return;
+    stopping = true;
+    clearInterval(poll);
+    setTimeout(() => {
+      srv.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 1000).unref();
+    }, 1500);
+  }, 250);
+  poll.unref();
+}
+
 // Once listening: record the hosts and origins this server answers to, persist server.json,
 // print the ready line, and open the page if asked.
 function announceReady(srv, { session, serverFile, host, anyInterface, needLanUrl, lanToken, self, open, openCommand }) {
@@ -478,12 +500,14 @@ async function cmdServe(o) {
   // The skill sets --monitor only when the harness subscribes to this foreground process's stdout.
   const selfListening = o.monitor === true || stdoutIsRead();
   configureServeEnv(session, lanToken, selfListening);
+  const finishedAtStart = sessionFinished(readState(session));
   const handler = await loadBuiltHandler();
   const self = { hosts: [], origins: [] };
   const guards = makeRequestGuards({ lanToken, tokenOk: tokens.tokenOk, tokenFrom: tokens.tokenFrom, self });
   const srv = http.createServer((req, res) => handleRequest(req, res, { lanToken, guards, handler }));
   srv.on("listening", () => announceReady(srv, { session, serverFile, host, anyInterface, needLanUrl, lanToken, self, open: o.open, openCommand }));
   listenWithPortFallback(srv, o, serverFile, host);
+  stopWhenSessionFinished(session, srv, finishedAtStart);
   // server.json stays on exit on purpose: it remembers the port for the next serve, and
   // `url` checks the pid before trusting it.
   const bye = () => process.exit(0);
